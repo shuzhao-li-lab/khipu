@@ -138,7 +138,9 @@ def case_epds_constructor_neg():
 
 
 def case_cli_ecoli_pos():
-    return _cli(['-i', os.path.join(TESTDATA, 'ecoli_pos.tsv'), '-s', '3', '-e', '9'])
+    '''13C labeled E. coli data: tracing workflow (the CLI default before v3).'''
+    return _cli(['-i', os.path.join(TESTDATA, 'ecoli_pos.tsv'), '-s', '3', '-e', '9',
+                 '--workflow', 'tracing'])
 
 
 def case_cli_yeast_neg_regular():

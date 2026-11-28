@@ -4,11 +4,14 @@ Parameters for a khipu run, in one place::
     from khipu.parameters import KhipuParameters
     from khipu.extended import peaklist_to_khipu_list
 
-    params = KhipuParameters(mode='neg', mz_tolerance_ppm=3)
+    params = KhipuParameters(mode='neg', mz_tolerance_ppm=3, workflow='regular')
     khipu_list, assigned = peaklist_to_khipu_list(peaklist, **params.to_kwargs())
 
-The defaults are those of peaklist_to_khipu_list, except that the adduct patterns follow
-`mode` (positive or negative ionization) unless given explicitly.
+Unless given explicitly, the adduct patterns follow `mode` (positive or negative ionization),
+and the isotope patterns follow `workflow`:
+
+    regular : data with naturally occurring isotopes only (default).
+    tracing : isotope tracing, i.e. purposely introduced isotopes (e.g. 13C labeling).
 '''
 import dataclasses
 import typing
@@ -16,6 +19,36 @@ import typing
 from . import ion_patterns
 
 MODES = ('pos', 'neg')
+
+# asari style: workflow names with descriptions; see normalize_workflow()
+WORKFLOWS = {
+    'regular': 'Regular data, with naturally occurring isotopes only (default). '
+               'Isotope search: 13C/12C up to 3 atoms.',
+    'tracing': 'Isotope tracing, with purposely introduced isotopes (e.g. 13C labeled samples). '
+               'Isotope search: 13C/12C up to 12 atoms. Natural abundance correction '
+               '(khipu.analysis) needs the extra: pip install "khipu-metabolomics[tracing]".',
+}
+DEFAULT_WORKFLOW = 'regular'
+# synonyms, after normalize_workflow removes case, '-', '_' and spaces
+WORKFLOW_SYNONYMS = {'natural': 'regular', 'labeled': 'tracing', 'labelled': 'tracing',
+                     'labeling': 'tracing', 'labelling': 'tracing'}
+
+
+def normalize_workflow(name):
+    '''Return the workflow name in WORKFLOWS for user input, case insensitive, ignoring
+    '-', '_' and spaces, with synonyms (WORKFLOW_SYNONYMS), e.g. 'Regular' -> 'regular',
+    'labeled' -> 'tracing'. Returns None if not a known workflow.
+    '''
+    key = str(name).strip().lower().replace('-', '').replace('_', '').replace(' ', '')
+    key = WORKFLOW_SYNONYMS.get(key, key)
+    return key if key in WORKFLOWS else None
+
+
+def default_isotope_patterns(workflow):
+    '''Default isotope search patterns of a workflow.'''
+    if normalize_workflow(workflow) == 'tracing':
+        return list(ion_patterns.isotope_search_patterns)
+    return list(ion_patterns.isotope_search_patterns[:3])
 
 
 @dataclasses.dataclass
@@ -25,7 +58,8 @@ class KhipuParameters:
     mode : 'pos' or 'neg' ionization.
     mz_tolerance_ppm : mass tolerance in ppm.
     rt_tolerance : retention time tolerance, in the unit of the feature table.
-    isotope_search_patterns : list of (mz_diff, name[, (ratio_min, ratio_max)]).
+    isotope_search_patterns : list of (mz_diff, name[, (ratio_min, ratio_max)]);
+    None selects the default for `workflow`.
     adduct_search_patterns : list of (mz_diff, name); None selects the default for `mode`.
     extended_adducts : patterns for the extended search after khipus are built.
     check_isotope_ratio : enforce ratio_range of isotope patterns, using feature 'height',
@@ -33,12 +67,13 @@ class KhipuParameters:
     charges : charge states to search, in order.
     has_parent_masstrack : features carry 'parent_masstrack_id' (e.g. from asari).
     verbose : print progress.
+    workflow : 'regular' (natural isotopes only, default) or 'tracing' (isotope tracing);
+    see WORKFLOWS and normalize_workflow().
     '''
     mode: str = 'pos'
     mz_tolerance_ppm: float = 5
     rt_tolerance: float = 2
-    isotope_search_patterns: typing.Sequence = dataclasses.field(
-        default_factory=lambda: list(ion_patterns.isotope_search_patterns))
+    isotope_search_patterns: typing.Optional[typing.Sequence] = None
     adduct_search_patterns: typing.Optional[typing.Sequence] = None
     extended_adducts: typing.Sequence = dataclasses.field(
         default_factory=lambda: list(ion_patterns.extended_adducts))
@@ -46,10 +81,18 @@ class KhipuParameters:
     charges: typing.List[int] = dataclasses.field(default_factory=lambda: [1, 2, 3])
     has_parent_masstrack: bool = False
     verbose: bool = True
+    workflow: str = DEFAULT_WORKFLOW
 
     def __post_init__(self):
         if self.mode not in MODES:
             raise ValueError(f"mode must be one of {MODES}, got {self.mode!r}")
+        workflow = normalize_workflow(self.workflow)
+        if workflow is None:
+            raise ValueError(f"workflow must be one of {tuple(WORKFLOWS)} "
+                             f"(or synonyms {WORKFLOW_SYNONYMS}), got {self.workflow!r}")
+        self.workflow = workflow
+        if self.isotope_search_patterns is None:
+            self.isotope_search_patterns = default_isotope_patterns(self.workflow)
         if self.adduct_search_patterns is None:
             self.adduct_search_patterns = list(
                 ion_patterns.adduct_search_patterns if self.mode == 'pos'
@@ -78,6 +121,7 @@ class KhipuParameters:
             'charges': list(self.charges),
             'has_parent_masstrack': self.has_parent_masstrack,
             'verbose': self.verbose,
+            'workflow': self.workflow,
         }
         if include_mode:
             kw['mode'] = self.mode

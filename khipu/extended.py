@@ -19,7 +19,7 @@ from .ion_patterns import (PROTON, adduct_search_patterns, extended_adducts,
                            isotope_search_patterns)
 from . import ion_patterns
 from .model import Khipu, Weavor
-from .parameters import KhipuParameters
+from .parameters import KhipuParameters, WORKFLOWS, normalize_workflow
 from .utils import (build_centurion_tree, compute_multichaged_patterns, connected_subgraphs,
                     make_peak_dict, make_peak_tag, peaks_to_networks, read_features_from_text)
 
@@ -180,14 +180,18 @@ def khipu_annotate(args):
     See also:
         epdsConstructor.epdsConstructor for similar but embedded workflow.
     '''
+    workflow = getattr(args, 'workflow', None)
+    if workflow is None:            # args from khipu <= 2: -r/--regular or else tracing patterns
+        workflow = 'regular' if getattr(args, 'regular', False) else 'tracing'
     params = KhipuParameters(
         mode=args.mode,
         mz_tolerance_ppm=args.ppm,
         rt_tolerance=args.rtol,
-        isotope_search_patterns=(isotope_search_patterns[:3] if args.regular
-                                 else isotope_search_patterns),
         check_isotope_ratio=args.ratio,
+        workflow=workflow,
     )
+    print("Workflow: %s; isotope search up to %s" %(params.workflow,
+                                                   params.isotope_search_patterns[-1][1]))
     if params.mode == 'neg':
         singleton_ion, delta_mz = 'M-H-', -PROTON
     else:
@@ -221,6 +225,15 @@ def _check_mode_and_adducts(mode, adduct_search_patterns):
     if mode == 'pos' and adduct_search_patterns is ion_patterns.adduct_search_patterns_neg:
         logger.warning("mode='pos' with adduct_search_patterns_neg.")
 
+def _check_workflow(workflow):
+    '''None, or the normalized workflow name; ValueError if unknown.'''
+    if workflow is None:
+        return None
+    name = normalize_workflow(workflow)
+    if name is None:
+        raise ValueError(f"workflow must be one of {tuple(WORKFLOWS)} or None, got {workflow!r}")
+    return name
+
 def peaklist_to_khipu_list(peaklist, 
                     isotope_search_patterns=isotope_search_patterns, 
                     adduct_search_patterns=adduct_search_patterns,
@@ -232,11 +245,16 @@ def peaklist_to_khipu_list(peaklist,
                     charges=[1, 2, 3],
                     has_parent_masstrack=False,
                     verbose=True,
+                    workflow=None,
                     ):
     '''A wrapper function easier for local data analysis.
     peaklist : list of input peaks/features in JSON notion as defined in Khipu or MetDataModel.
     charges : multiple-charged ions considered.
     verbose : print the search grid and progress for each charge.
+    workflow : 'regular' (natural isotopes only) or 'tracing' (isotope tracing), for
+    workflow-specific rules; None (default here) applies none, as in khipu <= 2.
+    The search patterns are not changed by workflow here; KhipuParameters selects
+    default isotope patterns by workflow.
     return khipu_list, all_assigned_peaks
 
     See parameters.KhipuParameters to set these in one place, e.g.::
@@ -244,6 +262,7 @@ def peaklist_to_khipu_list(peaklist,
         peaklist_to_khipu_list(peaklist, **KhipuParameters(mode='neg').to_kwargs())
     '''
     _check_mode_and_adducts(mode, adduct_search_patterns)
+    workflow = _check_workflow(workflow)
     if verbose:
         print("\n")
         print("Multiple charges considered: " + str(charges))

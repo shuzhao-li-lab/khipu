@@ -54,9 +54,14 @@ def test_isotope_pattern_without_ratio_with_ratio_check():
 # ---- KhipuParameters ----------------------------------------------------------------
 
 def test_defaults_match_peaklist_to_khipu_list():
+    '''The library function keeps khipu 2 defaults: tracing isotope patterns, no workflow rules.
+    KhipuParameters(workflow='tracing') reproduces them.'''
     defaults = {k: v.default for k, v in
                 inspect.signature(peaklist_to_khipu_list).parameters.items() if k != 'peaklist'}
-    assert KhipuParameters().to_kwargs() == defaults
+    assert defaults.pop('workflow') is None
+    kw = KhipuParameters(workflow='tracing').to_kwargs()
+    assert kw.pop('workflow') == 'tracing'
+    assert kw == defaults
 
 
 def test_mode_selects_adducts():
@@ -94,7 +99,7 @@ def test_same_results_as_explicit_arguments():
         _yeast_neg(), adduct_search_patterns=ion_patterns.adduct_search_patterns_neg,
         mode='neg', verbose=False)[0]
     via_params = peaklist_to_khipu_list(
-        _yeast_neg(), **KhipuParameters(mode='neg', verbose=False).to_kwargs())[0]
+        _yeast_neg(), **KhipuParameters(mode='neg', verbose=False, workflow='tracing').to_kwargs())[0]
     assert export_empCpd_khipu_list(explicit) == export_empCpd_khipu_list(via_params)
 
 
@@ -123,3 +128,106 @@ def test_cli_rejects_unknown_mode(tmp_path):
     r = subprocess.run([sys.executable, '-m', 'khipu.main', '-i', YEAST_NEG, '-m', 'negative'],
                        cwd=tmp_path, env=env, capture_output=True, text=True)
     assert r.returncode != 0 and "invalid choice: 'negative'" in r.stderr
+
+
+# ---- workflows (regular / tracing) ----------------------------------------------------
+
+from khipu.parameters import (DEFAULT_WORKFLOW, WORKFLOWS, default_isotope_patterns,
+                              normalize_workflow)
+
+
+@pytest.mark.parametrize('name,expected', [
+    ('regular', 'regular'), ('Regular', 'regular'), (' REGULAR ', 'regular'), ('natural', 'regular'),
+    ('tracing', 'tracing'), ('Tracing', 'tracing'), ('labeled', 'tracing'), ('labelled', 'tracing'),
+    ('isotope-labeling', None), ('bogus', None), ('', None),
+])
+def test_normalize_workflow(name, expected):
+    assert normalize_workflow(name) == expected
+
+
+def test_workflow_defaults():
+    assert DEFAULT_WORKFLOW == 'regular' and set(WORKFLOWS) == {'regular', 'tracing'}
+    assert KhipuParameters().workflow == 'regular'
+    assert KhipuParameters().isotope_search_patterns == ion_patterns.isotope_search_patterns[:3]
+    assert KhipuParameters(workflow='tracing').isotope_search_patterns == \
+        ion_patterns.isotope_search_patterns
+    assert KhipuParameters(workflow='Labeled').workflow == 'tracing'
+    assert default_isotope_patterns('regular') == ion_patterns.isotope_search_patterns[:3]
+
+
+def test_explicit_isotope_patterns_win_over_workflow():
+    pats = ion_patterns.isotope_search_patterns_pos
+    assert KhipuParameters(workflow='regular', isotope_search_patterns=pats).isotope_search_patterns == pats
+
+
+def test_invalid_workflow():
+    with pytest.raises(ValueError):
+        KhipuParameters(workflow='bogus')
+    with pytest.raises(ValueError):
+        peaklist_to_khipu_list(_yeast_neg()[:20], workflow='bogus', verbose=False)
+
+
+@pytest.mark.parametrize('workflow', [None, 'regular', 'tracing', 'Regular'])
+def test_library_accepts_workflow(workflow):
+    peaks = _yeast_neg()[:300]
+    kw = dict(adduct_search_patterns=ion_patterns.adduct_search_patterns_neg, mode='neg', verbose=False)
+    base = export_empCpd_khipu_list(peaklist_to_khipu_list(peaks, **kw)[0])
+    with_wf = export_empCpd_khipu_list(peaklist_to_khipu_list(_yeast_neg()[:300], workflow=workflow, **kw)[0])
+    assert with_wf == base      # no workflow-specific rules yet
+    d = epdsConstructor(_yeast_neg()[:300], mode='neg').peaks_to_epdDict(
+        ion_patterns.isotope_search_patterns, ion_patterns.adduct_search_patterns_neg,
+        ion_patterns.extended_adducts, 5, has_parent_masstrack=False, verbose=False,
+        workflow=workflow)
+    assert len(d) == len(base)
+
+
+def _cli_json(args, tmp_path, name):
+    env = {**os.environ, 'PYTHONPATH': REPO, 'PYTHONHASHSEED': '0'}
+    r = subprocess.run([sys.executable, '-m', 'khipu.main', '-i', YEAST_NEG, '-m', 'neg', '-e', '6',
+                        '-o', name, *args], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    return json.loads((tmp_path / (name + '.json')).read_text()), r.stdout
+
+
+def test_cli_default_is_regular(tmp_path):
+    default, out = _cli_json([], tmp_path, 'default')
+    regular, _ = _cli_json(['--workflow', 'regular'], tmp_path, 'regular')
+    alias, _ = _cli_json(['-r'], tmp_path, 'alias')
+    tracing, out_t = _cli_json(['--workflow', 'tracing'], tmp_path, 'tracing')
+    assert default == regular == alias
+    assert 'Workflow: regular' in out and 'Workflow: tracing' in out_t
+    assert default != tracing
+
+
+def test_khipu_annotate_with_khipu2_args(tmp_path, monkeypatch):
+    """khipu_annotate(args) from code built for khipu <= 2 (no args.workflow) keeps its old
+    meaning: -r/--regular for regular, else tracing patterns."""
+    import argparse
+    from khipu.extended import khipu_annotate
+    monkeypatch.chdir(tmp_path)
+    base = dict(mode='neg', ppm=5, rtol=2, input=YEAST_NEG, start=3, end=6, ratio=False)
+    khipu_annotate(argparse.Namespace(**base, regular=False, output='old_default'))
+    khipu_annotate(argparse.Namespace(**base, workflow='tracing', output='tracing'))
+    khipu_annotate(argparse.Namespace(**base, regular=True, output='old_regular'))
+    khipu_annotate(argparse.Namespace(**base, workflow='regular', output='regular'))
+    read = lambda n: json.loads((tmp_path / (n + '.json')).read_text())
+    assert read('old_default') == read('tracing')
+    assert read('old_regular') == read('regular')
+
+
+def test_cli_list_workflows():
+    r = subprocess.run([sys.executable, '-m', 'khipu.main', '--list_workflows'],
+                       env={**os.environ, 'PYTHONPATH': REPO}, capture_output=True, text=True)
+    assert r.returncode == 0
+    assert 'regular' in r.stdout and 'tracing' in r.stdout and 'Default workflow: regular' in r.stdout
+
+
+@pytest.mark.parametrize('args,message', [
+    (['--workflow', 'bogus'], "unknown workflow 'bogus'"),
+    (['-r', '--workflow', 'tracing'], '-r/--regular conflicts with --workflow tracing'),
+])
+def test_cli_workflow_errors(args, message, tmp_path):
+    r = subprocess.run([sys.executable, '-m', 'khipu.main', '-i', YEAST_NEG, *args], cwd=tmp_path,
+                       env={**os.environ, 'PYTHONPATH': REPO}, capture_output=True, text=True)
+    assert r.returncode == 2 and message in r.stderr
+

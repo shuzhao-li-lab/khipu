@@ -45,6 +45,7 @@ class epdsConstructor:
                         charges=[1, 2, 3],
                         has_parent_masstrack=True,
                         verbose=True,
+                        workflow=None,
         ):
         '''
         Parameters
@@ -68,6 +69,7 @@ class epdsConstructor:
         mz_tolerance_ppm : ppm tolerance in examining m/z patterns.
         rt_tolerance : tolerance threshold for deviation in retetion time, arbitrary unit depending on input data.
                 Default intended as 2 seconds.
+        workflow : 'regular' or 'tracing' for workflow-specific rules; None applies none.
 
         Returns
         -------
@@ -85,6 +87,7 @@ class epdsConstructor:
                     charges=charges,
                     has_parent_masstrack=has_parent_masstrack,
                     verbose=verbose,
+                    workflow=workflow,
                     )
         if verbose:
             print("\n\n ~~~~~~ Got %d khipus, with %d features ~~~~~~~ \n\n" 

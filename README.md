@@ -29,13 +29,13 @@ For isotope tracing data, natural abundance correction (`khipu.analysis`) also n
 
 Run as a command line tool after installation:
 
-    khipu -i testdata/ecoli_pos.tsv -o this_test
+    khipu -i testdata/ecoli_pos.tsv -o this_test --workflow tracing
 
 This will output pre-annotation to two files of JSON and tab delimited formats, this_test.json and this_test.tsv.
 
 Run from source code:
 
-    python3 -m khipu.main -i testdata/ecoli_pos.tsv -o this_test
+    python3 -m khipu.main -i testdata/ecoli_pos.tsv -o this_test --workflow tracing
 
 Run the demo script:
 
@@ -55,6 +55,21 @@ If a change is meant to alter results, regenerate the snapshots and review the c
 
 Best used as a library for software development or in a Jupyter Notebook for data analysis. 
 
+## Two workflows: regular and tracing
+
+khipu treats two kinds of data differently, selected by `--workflow` (as in asari):
+
+- `regular` (default): data with naturally occurring isotopes only.
+  Isotopes are searched up to 13C/12C*3.
+- `tracing`: isotope tracing, with purposely introduced isotopes (e.g. 13C labeled samples).
+  Isotopes are searched up to 13C/12C*12. Natural abundance correction in `khipu.analysis`
+  needs `pip install "khipu-metabolomics[tracing]"`.
+
+`khipu --list_workflows` prints them. The old `-r/--regular` flag means `--workflow regular`.
+The test data `ecoli_pos.tsv` are 13C labeled, so the example above uses `--workflow tracing`.
+In the library, `KhipuParameters(workflow=...)` selects the default isotope patterns;
+`peaklist_to_khipu_list(..., workflow=None)` keeps khipu 2 behavior unless a workflow is given.
+
 ## Use as a library
 
     from khipu.utils import read_features_from_text
@@ -62,7 +77,7 @@ Best used as a library for software development or in a Jupyter Notebook for dat
     from khipu.extended import peaklist_to_khipu_list, export_empCpd_khipu_list
 
     peaklist = read_features_from_text(open('testdata/yeast_neg.tsv').read(), intensity_cols=(3, 6))
-    params = KhipuParameters(mode='neg', mz_tolerance_ppm=5, rt_tolerance=2)
+    params = KhipuParameters(mode='neg', mz_tolerance_ppm=5, rt_tolerance=2, workflow='regular')
     khipu_list, assigned = peaklist_to_khipu_list(peaklist, **params.to_kwargs())
     empCpds = export_empCpd_khipu_list(khipu_list)
 
@@ -140,28 +155,33 @@ Users can specify the start column and end column of intensity data.
 
     >>> khipu -h
 
-    usage: khipu [-h] [-v] [-m MODE] [--ppm PPM] [--rtol RTOL] [-i INPUT]
-                   [-s START] [-e END] [-o OUTPUT] [-r] [--ratio [RATIO]]
-                   [--log LOG]
+    usage: khipu [-h] [-v] [-m {pos,neg}] [--ppm PPM] [--rtol RTOL] [-i INPUT]
+                   [-s START] [-e END] [-o OUTPUT] [--workflow WORKFLOW]
+                   [--list_workflows] [-r] [--ratio [RATIO]] [--log LOG]
 
     khipu, annotating metabolomics features to empCpds
 
     options:
-      -h, --help           show this help message and exit
-      -v, --version        print version and exit
-      -m, --mode MODE      mode of ionization, pos or neg
-      --ppm PPM            mass precision in ppm (part per million), same as
-                           mz_tolerance_ppm
-      --rtol RTOL          tolerance of retention time match, arbitrary unit
-                           dependent on preprocessing tool
-      -i, --input INPUT    input file as feature table
-      -s, --start START    start column for intensity in input table
-      -e, --end END        end column for intensity in input table
-      -o, --output OUTPUT  prefix of output files
-      -r, --regular        toggle on if there is no isotopic labeled sample
-      --ratio [RATIO]      enforce isotopic abundance ratios; `--ratio` or
-                           `--ratio true`
-      --log LOG            file for diagnostic messages (default khipu.log)
+      -h, --help            show this help message and exit
+      -v, --version         print version and exit
+      -m, --mode {pos,neg}  mode of ionization, pos or neg
+      --ppm PPM             mass precision in ppm (part per million), same as
+                            mz_tolerance_ppm
+      --rtol RTOL           tolerance of retention time match, arbitrary unit
+                            dependent on preprocessing tool
+      -i, --input INPUT     input file as feature table
+      -s, --start START     start column for intensity in input table
+      -e, --end END         end column for intensity in input table
+      -o, --output OUTPUT   prefix of output files
+      --workflow WORKFLOW   regular (natural isotopes only, default) or tracing
+                            (isotope tracing, e.g. 13C labeled samples); see
+                            --list_workflows
+      --list_workflows      print available workflows and exit
+      -r, --regular         same as --workflow regular (the default; kept for
+                            compatibility)
+      --ratio [RATIO]       enforce isotopic abundance ratios; `--ratio` or
+                            `--ratio true`
+      --log LOG             file for diagnostic messages (default khipu.log)
 
 
 ## What's "khipu"?

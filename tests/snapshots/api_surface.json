@@ -19,10 +19,13 @@
   "khipu.command_line": [
    "ADDUCT_TO_FORMULA_DELTAS",
    "AdductPattern",
+   "DEFAULT_WORKFLOW",
    "IsotopePattern",
    "Khipu",
    "KhipuParameters",
    "PROTON",
+   "WORKFLOWS",
+   "WORKFLOW_SYNONYMS",
    "Weavor",
    "add_data_to_tag",
    "adduct_search_patterns",
@@ -62,6 +65,7 @@
    "khipu_diagnosis",
    "khipu_list_to_ftable",
    "l_fdict",
+   "list_workflows",
    "local_read_file",
    "logger",
    "loss",
@@ -71,6 +75,7 @@
    "make_peak_dict",
    "make_peak_tag",
    "net_fdict",
+   "normalize_workflow",
    "ordered_subgraph",
    "parse_chemformula_dict_comprehensive",
    "peaklist_to_khipu_list",
@@ -92,6 +97,7 @@
    "Khipu",
    "KhipuParameters",
    "PROTON",
+   "WORKFLOWS",
    "Weavor",
    "add_data_to_tag",
    "adduct_search_patterns",
@@ -140,6 +146,7 @@
    "make_peak_dict",
    "make_peak_tag",
    "net_fdict",
+   "normalize_workflow",
    "ordered_subgraph",
    "parse_chemformula_dict_comprehensive",
    "peaklist_to_khipu_list",
@@ -161,6 +168,7 @@
    "Khipu",
    "KhipuParameters",
    "PROTON",
+   "WORKFLOWS",
    "Weavor",
    "add_data_to_tag",
    "adduct_search_patterns",
@@ -208,6 +216,7 @@
    "make_peak_dict",
    "make_peak_tag",
    "net_fdict",
+   "normalize_workflow",
    "ordered_subgraph",
    "parse_chemformula_dict_comprehensive",
    "peaklist_to_khipu_list",
@@ -243,10 +252,13 @@
   "khipu.main": [
    "ADDUCT_TO_FORMULA_DELTAS",
    "AdductPattern",
+   "DEFAULT_WORKFLOW",
    "IsotopePattern",
    "Khipu",
    "KhipuParameters",
    "PROTON",
+   "WORKFLOWS",
+   "WORKFLOW_SYNONYMS",
    "Weavor",
    "add_data_to_tag",
    "adduct_search_patterns",
@@ -286,6 +298,7 @@
    "khipu_diagnosis",
    "khipu_list_to_ftable",
    "l_fdict",
+   "list_workflows",
    "local_read_file",
    "logger",
    "loss",
@@ -295,6 +308,7 @@
    "make_peak_dict",
    "make_peak_tag",
    "net_fdict",
+   "normalize_workflow",
    "ordered_subgraph",
    "parse_chemformula_dict_comprehensive",
    "peaklist_to_khipu_list",
@@ -367,8 +381,13 @@
    "select_features_by_rtime_variation"
   ],
   "khipu.parameters": [
+   "DEFAULT_WORKFLOW",
    "KhipuParameters",
-   "MODES"
+   "MODES",
+   "WORKFLOWS",
+   "WORKFLOW_SYNONYMS",
+   "default_isotope_patterns",
+   "normalize_workflow"
   ],
   "khipu.plot": [
    "plot_json_khipu",
@@ -488,7 +507,8 @@
    "check_isotope_ratio",
    "charges",
    "has_parent_masstrack",
-   "verbose"
+   "verbose",
+   "workflow"
   ],
   "khipu.extended.export_empCpd_khipu_list": [
    "khipu_list"
@@ -533,7 +553,8 @@
    "mode",
    "charges",
    "has_parent_masstrack",
-   "verbose"
+   "verbose",
+   "workflow"
   ],
   "khipu.ion_patterns.AdductPattern": [
    "mz_diff",
@@ -583,7 +604,8 @@
    "check_isotope_ratio",
    "charges",
    "has_parent_masstrack",
-   "verbose"
+   "verbose",
+   "workflow"
   ],
   "khipu.parameters.KhipuParameters.to_kwargs": [
    "self",
