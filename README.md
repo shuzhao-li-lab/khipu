@@ -65,6 +65,30 @@ khipu treats two kinds of data differently, selected by `--workflow` (as in asar
   Isotopes are searched up to 13C/12C*12. Natural abundance correction in `khipu.analysis`
   needs `pip install "khipu-metabolomics[tracing]"`.
 
+Rules specific to the regular workflow:
+
+- Isotopologue intensities must decrease within each adduct, M0 > M1 > M2 > M3 ...
+  (Mn with n 13C atoms). An isotopologue that is not lower than the one below it, or whose
+  lower isotopologue is missing, is dismissed from the khipu. Dismissed features are
+  released and can seed new khipus.
+- `--ratio` additionally enforces the abundance ratio ranges of the isotope search patterns
+  (the third element, e.g. `(0, 0.8)` for 13C/12C) when isotope pairs are searched.
+  Both use peak `height` if available, otherwise the mean intensity.
+  Filtering can increase the number of khipus, as it breaks some khipus and lets new ones form.
+
+To set the ranges, pass custom `isotope_search_patterns` to the khipu functions, e.g.
+
+    from khipu.ion_patterns import IsotopePattern
+    params = KhipuParameters(mode='pos', workflow='regular', check_isotope_ratio=True,
+                             isotope_search_patterns=[IsotopePattern(1.003355, '13C/12C', (0, 0.5)),
+                                                      IsotopePattern(2.00671, '13C/12C*2', (0, 0.2)),
+                                                      IsotopePattern(3.010065, '13C/12C*3', (0, 0.1))])
+
+In the tracing workflow, labeled isotopologues can have very different ratios, so `--ratio`
+is ignored (with a warning). Filtering by isotope ratios, e.g. comparing labeled and
+unlabeled samples (`khipu.analysis.detect_labelling`), is done after khipus are
+constructed, as additional steps of data analysis.
+
 `khipu --list_workflows` prints them. The old `-r/--regular` flag means `--workflow regular`.
 The test data `ecoli_pos.tsv` are 13C labeled, so the example above uses `--workflow tracing`.
 In the library, `KhipuParameters(workflow=...)` selects the default isotope patterns;
@@ -179,8 +203,9 @@ Users can specify the start column and end column of intensity data.
       --list_workflows      print available workflows and exit
       -r, --regular         same as --workflow regular (the default; kept for
                             compatibility)
-      --ratio [RATIO]       enforce isotopic abundance ratios; `--ratio` or
-                            `--ratio true`
+      --ratio [RATIO]       regular workflow only: enforce the abundance ratio
+                            ranges of the isotope search patterns; `--ratio` or
+                            `--ratio true`. Ignored for tracing
       --log LOG             file for diagnostic messages (default khipu.log)
 
 

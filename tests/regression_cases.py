@@ -117,6 +117,23 @@ def case_yeast_neg():
                      isotope_search_patterns_neg, adduct_search_patterns_neg)
 
 
+def case_yeast_neg_regular_workflow():
+    '''Unlabeled yeast data, regular workflow (rules: M0 > M1 > M2 ...).'''
+    from khipu.extended import peaklist_to_khipu_list, export_empCpd_khipu_list
+    from khipu.parameters import KhipuParameters
+    peaklist = _read('yeast_neg.tsv', (3, 6))
+    khipu_list, all_assigned = peaklist_to_khipu_list(
+        peaklist, **KhipuParameters(mode='neg', workflow='regular').to_kwargs())
+    return {
+        'num_khipus': len(khipu_list),
+        'all_assigned_peaks': sorted(all_assigned),
+        'khipus': [dict(_khipu_state(KP),
+                        dismissed_isotopologues=sorted(getattr(KP, 'dismissed_isotopologues', [])))
+                   for KP in khipu_list],
+        'empCpds': export_empCpd_khipu_list(khipu_list),
+    }
+
+
 def case_ecoli_asari_ratio_check():
     '''asari-style input: height, parent_masstrack_id, isotope ratio check on.'''
     from khipu.utils import isotope_search_patterns_pos, adduct_search_patterns

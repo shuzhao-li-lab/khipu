@@ -173,12 +173,13 @@ def test_library_accepts_workflow(workflow):
     kw = dict(adduct_search_patterns=ion_patterns.adduct_search_patterns_neg, mode='neg', verbose=False)
     base = export_empCpd_khipu_list(peaklist_to_khipu_list(peaks, **kw)[0])
     with_wf = export_empCpd_khipu_list(peaklist_to_khipu_list(_yeast_neg()[:300], workflow=workflow, **kw)[0])
-    assert with_wf == base      # no workflow-specific rules yet
+    if normalize_workflow(str(workflow)) != 'regular':
+        assert with_wf == base      # no rules for None or tracing
     d = epdsConstructor(_yeast_neg()[:300], mode='neg').peaks_to_epdDict(
         ion_patterns.isotope_search_patterns, ion_patterns.adduct_search_patterns_neg,
         ion_patterns.extended_adducts, 5, has_parent_masstrack=False, verbose=False,
         workflow=workflow)
-    assert len(d) == len(base)
+    assert len(d) == len(with_wf)
 
 
 def _cli_json(args, tmp_path, name):

@@ -81,15 +81,30 @@ def test_ratio_flag_rejects_garbage():
 
 
 def test_cli_ratio_check_without_height_column(tmp_path):
-    '''`--ratio` used to raise KeyError: 'height' on plain feature tables.'''
-    r = _cli(['-i', ECOLI, '-s', '3', '-e', '9', '--ratio', '-o', 'with_ratio'], tmp_path)
+    '''`--ratio` used to raise KeyError: 'height' on plain feature tables. Regular workflow.'''
+    from khipu.model import count_13C
+    yeast_neg = os.path.join(TESTDATA, 'yeast_neg.tsv')
+    common = ['-i', yeast_neg, '-m', 'neg', '-e', '6', '--workflow', 'regular']
+    r = _cli([*common, '--ratio', '-o', 'with_ratio'], tmp_path)
     assert r.returncode == 0, r.stderr
-    r2 = _cli(['-i', ECOLI, '-s', '3', '-e', '9', '--ratio', 'false', '-o', 'no_ratio'], tmp_path)
+    r2 = _cli([*common, '--ratio', 'false', '-o', 'no_ratio'], tmp_path)
     assert r2.returncode == 0, r2.stderr
+
+    def max_adjacent_ratio(empCpds):
+        worst = 0
+        for E in empCpds:
+            series = {}
+            for p in E['MS1_pseudo_Spectra']:
+                n = count_13C(p.get('isotope', ''))
+                if n is not None and ',' not in p.get('modification', ','):
+                    series.setdefault(p['modification'], {})[n] = p['representative_intensity']
+            for s in series.values():
+                worst = max([worst] + [s[n] / s[n - 1] for n in s if n > 0])
+        return worst
     with_ratio = json.loads((tmp_path / 'with_ratio.json').read_text())
     no_ratio = json.loads((tmp_path / 'no_ratio.json').read_text())
-    n = lambda E: sum(len(e['MS1_pseudo_Spectra']) for e in E)
-    assert 0 < n(with_ratio) < n(no_ratio)      # the ratio filter removes some isotope edges
+    assert with_ratio != no_ratio
+    assert max_adjacent_ratio(with_ratio) < 0.8 <= max_adjacent_ratio(no_ratio) < 1
 
 
 def test_cli_writes_log_file(tmp_path):

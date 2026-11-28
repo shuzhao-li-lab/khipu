@@ -14,9 +14,16 @@ and the isotope patterns follow `workflow`:
     tracing : isotope tracing, i.e. purposely introduced isotopes (e.g. 13C labeling).
 '''
 import dataclasses
+import logging
 import typing
 
 from . import ion_patterns
+
+logger = logging.getLogger(__name__)
+
+RATIO_TRACING_NOTE = ("isotope ratio check (--ratio / check_isotope_ratio) applies only to the "
+                      "regular workflow; ignored for tracing, where labeled isotopologues can have "
+                      "any ratio. Filter ratios after khipus are constructed instead.")
 
 MODES = ('pos', 'neg')
 
@@ -62,8 +69,8 @@ class KhipuParameters:
     None selects the default for `workflow`.
     adduct_search_patterns : list of (mz_diff, name); None selects the default for `mode`.
     extended_adducts : patterns for the extended search after khipus are built.
-    check_isotope_ratio : enforce ratio_range of isotope patterns, using feature 'height',
-    else 'representative_intensity'.
+    check_isotope_ratio : regular workflow only (set to False for tracing): enforce
+    ratio_range of isotope patterns, using feature 'height', else 'representative_intensity'.
     charges : charge states to search, in order.
     has_parent_masstrack : features carry 'parent_masstrack_id' (e.g. from asari).
     verbose : print progress.
@@ -91,6 +98,9 @@ class KhipuParameters:
             raise ValueError(f"workflow must be one of {tuple(WORKFLOWS)} "
                              f"(or synonyms {WORKFLOW_SYNONYMS}), got {self.workflow!r}")
         self.workflow = workflow
+        if self.check_isotope_ratio and self.workflow == 'tracing':
+            logger.warning(RATIO_TRACING_NOTE)
+            self.check_isotope_ratio = False
         if self.isotope_search_patterns is None:
             self.isotope_search_patterns = default_isotope_patterns(self.workflow)
         if self.adduct_search_patterns is None:

@@ -72,7 +72,9 @@ def main():
     parser.add_argument('-r', '--regular', action='store_true',
             help='same as --workflow regular (the default; kept for compatibility)')
     parser.add_argument('--ratio', nargs='?', const=True, default=False, type=_str2bool,
-                        help='enforce isotopic abundance ratios; `--ratio` or `--ratio true`')
+                        help='regular workflow only: enforce the abundance ratio ranges of '
+                             'the isotope search patterns; `--ratio` or `--ratio true`. '
+                             'Ignored for tracing')
     parser.add_argument('--log', default='khipu.log',
                         help='file for diagnostic messages (default khipu.log)')
 
@@ -84,6 +86,11 @@ def main():
         parser.error('-r/--regular conflicts with --workflow %s' % args.workflow)
     if not args.input:
         parser.error('the following argument is required: -i/--input')
+    if args.ratio and args.workflow == 'tracing':
+        print("Warning: --ratio is only used in the regular workflow; ignored for tracing. "
+              "Labeled isotopologues can have any ratio; filter ratios after khipus are "
+              "constructed (see README).")
+        args.ratio = False
     # The library does not configure logging; the CLI writes diagnostics to a file, as before.
     logging.basicConfig(filename=args.log, level=logging.INFO)
     khipu_annotate(args)

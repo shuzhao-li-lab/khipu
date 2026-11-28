@@ -7,6 +7,7 @@ Khipu is mainlty the data structures and built as one instance per emprical comp
 So from one experiment/feature table, one may get 10**3 khipus.
 '''
 import logging
+import re
 
 import networkx as nx
 import numpy as np
@@ -21,9 +22,24 @@ from .utils import *  # noqa: F401,F403
 from .plot import plot_khipugram
 from .utils import (assign_masstrack_ids_in_khipu, connected_subgraphs, make_edge_tag,
                     make_expected_adduct_index, ordered_subgraph, realign_isotopes,
-                    select_features_by_rtime_variation, _rtime_variance)
+                    select_features_by_rtime_variation, _abundance, _rtime_variance)
 
 logger = logging.getLogger(__name__)
+
+_C13_NAME = re.compile(r'^13C/12C(?:\*(\d+))?$')
+
+def count_13C(isotope_name):
+    '''Number of 13C atoms of an isotopologue name in the khipu grid, ignoring a charge
+    suffix: 'M0' -> 0, '13C/12C' -> 1, '13C/12C*2, 2x charged' -> 2.
+    None for other names (e.g. '37Cl/35Cl').
+    '''
+    name = isotope_name.split(',')[0].strip()
+    if name == 'M0':
+        return 0
+    m = _C13_NAME.match(name)
+    if m is None:
+        return None
+    return int(m.group(1)) if m.group(1) else 1
 
 class Weavor:
     '''For each experiment, this class sets up a grid of isotopes and adducts,
@@ -31,9 +47,12 @@ class Weavor:
     '''
     def __init__(self, peak_dict, 
                 isotope_search_patterns, adduct_search_patterns, 
-                mz_tolerance_ppm=5, mode='pos', charge=1, parent_masstrack=False):
-        '''Initiate mzgrid and indices.        
+                mz_tolerance_ppm=5, mode='pos', charge=1, parent_masstrack=False,
+                workflow=None):
+        '''Initiate mzgrid and indices.
+        workflow : 'regular', 'tracing' or None, for workflow-specific rules in Khipu.build_khipu.
         '''
+        self.workflow = workflow
         self.mode = mode
         self.charge = charge
         self.parent_masstrack = parent_masstrack                          # parent_masstrack from asari 
@@ -411,12 +430,66 @@ class Khipu:
                     ]])
                 )
             
+        if self.feature_map and getattr(WeavorInstance, 'workflow', None) == 'regular':
+            self.enforce_13C_order(WeavorInstance)
+
         if self.feature_map:
             self.get_pruned_network()
             if len(self.feature_map) < 2:
                 self.valid = False
                 logger.info("Dismissed khipu with a single feature on the grid: %s",
                             list(self.feature_map))
+
+    def enforce_13C_order(self, WeavorInstance):
+        '''Rule for regular data (naturally occurring isotopes only): within each adduct,
+        intensities must decrease M0 > M1 > M2 > M3 ..., where Mn has n 13C atoms.
+        An isotopologue is dismissed if its intensity is not lower than that of the one
+        below it, or if the one below is missing or dismissed (e.g. no M1 -> no M2).
+        Intensity is 'height' if available, else 'representative_intensity'.
+        Other isotopes (e.g. 37Cl/35Cl) are not part of this series and are not checked.
+
+        Dismissed features are removed from feature_map and khipu_grid; get_pruned_network()
+        then releases them to form new khipus. neutral_mass is refit on the remaining features.
+
+        Updates
+        -------
+        self.feature_map, self.khipu_grid, self.neutral_mass
+        self.dismissed_isotopologues : list of feature IDs
+
+        Returns
+        -------
+        dismissed : list of feature IDs
+        '''
+        series = {}             # adduct -> {number of 13C: feature}
+        for f, (iso, adduct) in self.feature_map.items():
+            n = count_13C(iso)
+            if n is not None:
+                series.setdefault(adduct, {})[n] = f
+
+        dismissed = []
+        for adduct, by_n in series.items():
+            previous = by_n.get(0)                  # M0; None if absent
+            for n in range(1, max(by_n) + 1):
+                f = by_n.get(n)
+                if f is None:
+                    previous = None                 # missing: all higher ones are dismissed
+                elif previous is not None and \
+                        _abundance(self.feature_dict[f]) < _abundance(self.feature_dict[previous]):
+                    previous = f
+                else:
+                    dismissed.append(f)
+                    previous = None
+
+        self.dismissed_isotopologues = dismissed
+        if dismissed:
+            for f in dismissed:
+                iso, adduct = self.feature_map.pop(f)
+                self.khipu_grid.loc[iso, adduct] = ''
+            if len(self.feature_map) >= 2:
+                self.neutral_mass = WeavorInstance.regress_neutral_mass(self.feature_map)
+            logger.info("Dismissed isotopologues against M0 > M1 > M2 ... (regular workflow): %s",
+                        dismissed)
+        return dismissed
 
     def dismiss(self, reason):
         '''Mark this khipu invalid (it is not exported). Redundant features are still

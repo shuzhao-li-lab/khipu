@@ -19,7 +19,7 @@ from .ion_patterns import (PROTON, adduct_search_patterns, extended_adducts,
                            isotope_search_patterns)
 from . import ion_patterns
 from .model import Khipu, Weavor
-from .parameters import KhipuParameters, WORKFLOWS, normalize_workflow
+from .parameters import KhipuParameters, RATIO_TRACING_NOTE, WORKFLOWS, normalize_workflow
 from .utils import (build_centurion_tree, compute_multichaged_patterns, connected_subgraphs,
                     make_peak_dict, make_peak_tag, peaks_to_networks, read_features_from_text)
 
@@ -253,6 +253,9 @@ def peaklist_to_khipu_list(peaklist,
     verbose : print the search grid and progress for each charge.
     workflow : 'regular' (natural isotopes only) or 'tracing' (isotope tracing), for
     workflow-specific rules; None (default here) applies none, as in khipu <= 2.
+    Rules for 'regular': isotopologue intensities must decrease M0 > M1 > M2 ...
+    (Khipu.enforce_13C_order). check_isotope_ratio is ignored for 'tracing';
+    with None it applies as in khipu <= 2.
     The search patterns are not changed by workflow here; KhipuParameters selects
     default isotope patterns by workflow.
     return khipu_list, all_assigned_peaks
@@ -263,6 +266,9 @@ def peaklist_to_khipu_list(peaklist,
     '''
     _check_mode_and_adducts(mode, adduct_search_patterns)
     workflow = _check_workflow(workflow)
+    if check_isotope_ratio and workflow == 'tracing':
+        logger.warning(RATIO_TRACING_NOTE)
+        check_isotope_ratio = False
     if verbose:
         print("\n")
         print("Multiple charges considered: " + str(charges))
@@ -286,6 +292,7 @@ def peaklist_to_khipu_list(peaklist,
                     mode=mode,
                     charge=ch,
                     parent_masstrack = has_parent_masstrack,
+                    workflow=workflow,
                     )
         if verbose:
             print("Khipu search grid: ")
