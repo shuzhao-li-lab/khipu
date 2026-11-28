@@ -28,7 +28,7 @@ API_SNAPSHOT = os.path.join(HERE, 'snapshots', 'api_surface.json')
 # khipu.test is a demo script, covered by test_demo_script.py.
 MODULES = ['khipu', 'khipu.analysis', 'khipu.command_line', 'khipu.epdsConstructor',
            'khipu.extended', 'khipu.ion_patterns', 'khipu.isotopes', 'khipu.main',
-           'khipu.model', 'khipu.plot', 'khipu.utils']
+           'khipu.model', 'khipu.parameters', 'khipu.plot', 'khipu.utils']
 
 DOWNSTREAM_IMPORTS = {
     # asari (asari/deconvolute.py, asari/test/test_check_isotope_ratio.py)
@@ -82,6 +82,10 @@ SIGNATURES = [
     'khipu.analysis.measure_overlap_with_GEM',
     'khipu.plot.plot_khipugram',
     'khipu.plot.plot_json_khipu',
+    'khipu.parameters.KhipuParameters',
+    'khipu.parameters.KhipuParameters.to_kwargs',
+    'khipu.ion_patterns.IsotopePattern',
+    'khipu.ion_patterns.AdductPattern',
 ]
 
 

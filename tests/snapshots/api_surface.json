@@ -18,7 +18,10 @@
   ],
   "khipu.command_line": [
    "ADDUCT_TO_FORMULA_DELTAS",
+   "AdductPattern",
+   "IsotopePattern",
    "Khipu",
+   "KhipuParameters",
    "PROTON",
    "Weavor",
    "add_data_to_tag",
@@ -31,6 +34,7 @@
    "compute_multicharged_patterns",
    "connected_subgraphs",
    "curve_fit",
+   "deque",
    "electron",
    "export_empCpd_khipu_list",
    "export_json_khipu_list",
@@ -83,7 +87,10 @@
   ],
   "khipu.epdsConstructor": [
    "ADDUCT_TO_FORMULA_DELTAS",
+   "AdductPattern",
+   "IsotopePattern",
    "Khipu",
+   "KhipuParameters",
    "PROTON",
    "Weavor",
    "add_data_to_tag",
@@ -96,6 +103,7 @@
    "compute_multicharged_patterns",
    "connected_subgraphs",
    "curve_fit",
+   "deque",
    "electron",
    "epdsConstructor",
    "export_empCpd_khipu_list",
@@ -148,7 +156,10 @@
   ],
   "khipu.extended": [
    "ADDUCT_TO_FORMULA_DELTAS",
+   "AdductPattern",
+   "IsotopePattern",
    "Khipu",
+   "KhipuParameters",
    "PROTON",
    "Weavor",
    "add_data_to_tag",
@@ -161,6 +172,7 @@
    "compute_multicharged_patterns",
    "connected_subgraphs",
    "curve_fit",
+   "deque",
    "electron",
    "export_empCpd_khipu_list",
    "export_json_khipu_list",
@@ -211,6 +223,8 @@
    "select_features_by_rtime_variation"
   ],
   "khipu.ion_patterns": [
+   "AdductPattern",
+   "IsotopePattern",
    "PROTON",
    "adduct_search_patterns",
    "adduct_search_patterns_neg",
@@ -228,7 +242,10 @@
   ],
   "khipu.main": [
    "ADDUCT_TO_FORMULA_DELTAS",
+   "AdductPattern",
+   "IsotopePattern",
    "Khipu",
+   "KhipuParameters",
    "PROTON",
    "Weavor",
    "add_data_to_tag",
@@ -241,6 +258,7 @@
    "compute_multicharged_patterns",
    "connected_subgraphs",
    "curve_fit",
+   "deque",
    "electron",
    "export_empCpd_khipu_list",
    "export_json_khipu_list",
@@ -293,6 +311,8 @@
   ],
   "khipu.model": [
    "ADDUCT_TO_FORMULA_DELTAS",
+   "AdductPattern",
+   "IsotopePattern",
    "Khipu",
    "PROTON",
    "Weavor",
@@ -346,12 +366,18 @@
    "search_pattern",
    "select_features_by_rtime_variation"
   ],
+  "khipu.parameters": [
+   "KhipuParameters",
+   "MODES"
+  ],
   "khipu.plot": [
    "plot_json_khipu",
    "plot_khipugram"
   ],
   "khipu.utils": [
    "ADDUCT_TO_FORMULA_DELTAS",
+   "AdductPattern",
+   "IsotopePattern",
    "PROTON",
    "add_data_to_tag",
    "adduct_search_patterns",
@@ -509,6 +535,15 @@
    "has_parent_masstrack",
    "verbose"
   ],
+  "khipu.ion_patterns.AdductPattern": [
+   "mz_diff",
+   "name"
+  ],
+  "khipu.ion_patterns.IsotopePattern": [
+   "mz_diff",
+   "name",
+   "ratio_range"
+  ],
   "khipu.model.Khipu": [
    "subnetwork"
   ],
@@ -537,6 +572,22 @@
    "mode",
    "charge",
    "parent_masstrack"
+  ],
+  "khipu.parameters.KhipuParameters": [
+   "mode",
+   "mz_tolerance_ppm",
+   "rt_tolerance",
+   "isotope_search_patterns",
+   "adduct_search_patterns",
+   "extended_adducts",
+   "check_isotope_ratio",
+   "charges",
+   "has_parent_masstrack",
+   "verbose"
+  ],
+  "khipu.parameters.KhipuParameters.to_kwargs": [
+   "self",
+   "include_mode"
   ],
   "khipu.plot.plot_json_khipu": [
    "jkp",

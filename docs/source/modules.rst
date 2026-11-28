@@ -11,6 +11,7 @@ khipu module content
     khipu_isotopes
     khipu_main
     khipu_model
+    khipu_parameters
     khipu_plot
     khipu_test
     khipu_utils

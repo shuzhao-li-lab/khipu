@@ -51,6 +51,22 @@ If a change is meant to alter results, regenerate the snapshots and review the c
 
 Best used as a library for software development or in a Jupyter Notebook for data analysis. 
 
+## Use as a library
+
+    from khipu.utils import read_features_from_text
+    from khipu.parameters import KhipuParameters
+    from khipu.extended import peaklist_to_khipu_list, export_empCpd_khipu_list
+
+    peaklist = read_features_from_text(open('testdata/yeast_neg.tsv').read(), intensity_cols=(3, 6))
+    params = KhipuParameters(mode='neg', mz_tolerance_ppm=5, rt_tolerance=2)
+    khipu_list, assigned = peaklist_to_khipu_list(peaklist, **params.to_kwargs())
+    empCpds = export_empCpd_khipu_list(khipu_list)
+
+`KhipuParameters` picks the adduct patterns for the ionization mode, unless given.
+Search patterns are lists of `IsotopePattern(mz_diff, name, ratio_range)` and
+`AdductPattern(mz_diff, name)` (see `khipu/ion_patterns.py`); plain tuples of the same
+shape work too.
+
 ## Demo notebooks
 We have provided multiple demo notebooks under
 

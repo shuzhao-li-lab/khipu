@@ -15,9 +15,11 @@ import treelib
 # khipu.utils and khipu.ion_patterns) from this module, and notebooks rely on
 # `from khipu.extended import *`. Keep re-exporting.
 from .model import *  # noqa: F401,F403
-from .ion_patterns import (PROTON, adduct_search_patterns, adduct_search_patterns_neg,
-                           extended_adducts, isotope_search_patterns)
+from .ion_patterns import (PROTON, adduct_search_patterns, extended_adducts,
+                           isotope_search_patterns)
+from . import ion_patterns
 from .model import Khipu, Weavor
+from .parameters import KhipuParameters
 from .utils import (build_centurion_tree, compute_multichaged_patterns, connected_subgraphs,
                     make_peak_dict, make_peak_tag, peaks_to_networks, read_features_from_text)
 
@@ -178,26 +180,22 @@ def khipu_annotate(args):
     See also:
         epdsConstructor.epdsConstructor for similar but embedded workflow.
     '''
-    adduct_patterns = adduct_search_patterns
-    singleton_ion = 'M+H+'
-    delta_mz = PROTON
-    if args.mode == 'neg':
-        adduct_patterns = adduct_search_patterns_neg
-        delta_mz = -PROTON
-        singleton_ion = 'M-H-'
+    params = KhipuParameters(
+        mode=args.mode,
+        mz_tolerance_ppm=args.ppm,
+        rt_tolerance=args.rtol,
+        isotope_search_patterns=(isotope_search_patterns[:3] if args.regular
+                                 else isotope_search_patterns),
+        check_isotope_ratio=args.ratio,
+    )
+    if params.mode == 'neg':
+        singleton_ion, delta_mz = 'M-H-', -PROTON
+    else:
+        singleton_ion, delta_mz = 'M+H+', PROTON
 
     peaklist = local_read_file(infile=args.input, start_col=args.start, end_col=args.end)
     peak_dict = make_peak_dict(peaklist)
-    khipu_list, all_assigned_peaks = peaklist_to_khipu_list(peaklist, 
-                    isotope_search_patterns=isotope_search_patterns[:3] if args.regular else isotope_search_patterns, 
-                    adduct_search_patterns=adduct_patterns,
-                    extended_adducts=extended_adducts,
-                    mz_tolerance_ppm=args.ppm,
-                    rt_tolerance=args.rtol,
-                    check_isotope_ratio=args.ratio,
-                    mode=args.mode,
-                    charges=[1, 2, 3],
-                    )
+    khipu_list, all_assigned_peaks = peaklist_to_khipu_list(peaklist, **params.to_kwargs())
 
     print("\n ~~~~~~ Got %d khipus, with %d features ~~~~~~~ \n\n" 
                 %(len(khipu_list), len(all_assigned_peaks)))
@@ -210,6 +208,18 @@ def khipu_annotate(args):
         json.dump(empCpds, f, ensure_ascii=False, indent=2)
 
     export_khipu_table(outfile.replace(".json", ".tsv"), peak_dict, empCpds, singleton_ion, delta_mz)
+
+def _check_mode_and_adducts(mode, adduct_search_patterns):
+    '''Warn about a mismatch that otherwise passes silently: mode='neg' with the default
+    (positive mode) adduct patterns, or the reverse; or an unknown mode, run as negative.'''
+    if mode not in ('pos', 'neg'):
+        logger.warning("mode %r is neither 'pos' nor 'neg'; it is treated as negative mode.", mode)
+    if mode != 'pos' and adduct_search_patterns is ion_patterns.adduct_search_patterns:
+        logger.warning("mode=%r with the positive-mode adduct_search_patterns (the default); "
+                       "pass adduct_search_patterns=adduct_search_patterns_neg, or use "
+                       "KhipuParameters(mode='neg').", mode)
+    if mode == 'pos' and adduct_search_patterns is ion_patterns.adduct_search_patterns_neg:
+        logger.warning("mode='pos' with adduct_search_patterns_neg.")
 
 def peaklist_to_khipu_list(peaklist, 
                     isotope_search_patterns=isotope_search_patterns, 
@@ -228,7 +238,12 @@ def peaklist_to_khipu_list(peaklist,
     charges : multiple-charged ions considered.
     verbose : print the search grid and progress for each charge.
     return khipu_list, all_assigned_peaks
+
+    See parameters.KhipuParameters to set these in one place, e.g.::
+
+        peaklist_to_khipu_list(peaklist, **KhipuParameters(mode='neg').to_kwargs())
     '''
+    _check_mode_and_adducts(mode, adduct_search_patterns)
     if verbose:
         print("\n")
         print("Multiple charges considered: " + str(charges))

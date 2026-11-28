@@ -389,8 +389,9 @@ def get_isotopic_edge_pairs(list_peaks,
             tmp = find_all_matches_centurion_indexed_list(P1['mz'] + mass_difference, mztree, mz_tolerance_ppm)
             for P2 in tmp:
                 if abs(P1['rtime']-P2['rtime']) <= isotope_rt_tolerance:
-                    if check_isotope_ratio and len(_pair) > 2:  # checking abundance ratio
-                        (abundance_ratio_min, abundance_ratio_max) = _pair[2]
+                    ratio_range = _pair[2] if len(_pair) > 2 else None
+                    if check_isotope_ratio and ratio_range is not None:  # checking abundance ratio
+                        (abundance_ratio_min, abundance_ratio_max) = ratio_range
                         h1, h2 = _abundance(P1), _abundance(P2)
                         if abundance_ratio_min*h1 < h2 < abundance_ratio_max*h1:
                             matched.append( (P1['id'], P2['id'], relation) )

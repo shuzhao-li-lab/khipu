@@ -1,0 +1,88 @@
+'''
+Parameters for a khipu run, in one place::
+
+    from khipu.parameters import KhipuParameters
+    from khipu.extended import peaklist_to_khipu_list
+
+    params = KhipuParameters(mode='neg', mz_tolerance_ppm=3)
+    khipu_list, assigned = peaklist_to_khipu_list(peaklist, **params.to_kwargs())
+
+The defaults are those of peaklist_to_khipu_list, except that the adduct patterns follow
+`mode` (positive or negative ionization) unless given explicitly.
+'''
+import dataclasses
+import typing
+
+from . import ion_patterns
+
+MODES = ('pos', 'neg')
+
+
+@dataclasses.dataclass
+class KhipuParameters:
+    '''Search patterns and tolerances for building khipus from a feature list.
+
+    mode : 'pos' or 'neg' ionization.
+    mz_tolerance_ppm : mass tolerance in ppm.
+    rt_tolerance : retention time tolerance, in the unit of the feature table.
+    isotope_search_patterns : list of (mz_diff, name[, (ratio_min, ratio_max)]).
+    adduct_search_patterns : list of (mz_diff, name); None selects the default for `mode`.
+    extended_adducts : patterns for the extended search after khipus are built.
+    check_isotope_ratio : enforce ratio_range of isotope patterns, using feature 'height',
+    else 'representative_intensity'.
+    charges : charge states to search, in order.
+    has_parent_masstrack : features carry 'parent_masstrack_id' (e.g. from asari).
+    verbose : print progress.
+    '''
+    mode: str = 'pos'
+    mz_tolerance_ppm: float = 5
+    rt_tolerance: float = 2
+    isotope_search_patterns: typing.Sequence = dataclasses.field(
+        default_factory=lambda: list(ion_patterns.isotope_search_patterns))
+    adduct_search_patterns: typing.Optional[typing.Sequence] = None
+    extended_adducts: typing.Sequence = dataclasses.field(
+        default_factory=lambda: list(ion_patterns.extended_adducts))
+    check_isotope_ratio: bool = False
+    charges: typing.List[int] = dataclasses.field(default_factory=lambda: [1, 2, 3])
+    has_parent_masstrack: bool = False
+    verbose: bool = True
+
+    def __post_init__(self):
+        if self.mode not in MODES:
+            raise ValueError(f"mode must be one of {MODES}, got {self.mode!r}")
+        if self.adduct_search_patterns is None:
+            self.adduct_search_patterns = list(
+                ion_patterns.adduct_search_patterns if self.mode == 'pos'
+                else ion_patterns.adduct_search_patterns_neg)
+        if not self.mz_tolerance_ppm > 0:
+            raise ValueError(f"mz_tolerance_ppm must be > 0, got {self.mz_tolerance_ppm!r}")
+        if not self.rt_tolerance >= 0:
+            raise ValueError(f"rt_tolerance must be >= 0, got {self.rt_tolerance!r}")
+        if not self.charges or any(not isinstance(c, int) or c < 1 for c in self.charges):
+            raise ValueError(f"charges must be positive integers, got {self.charges!r}")
+        for name in ('isotope_search_patterns', 'adduct_search_patterns', 'extended_adducts'):
+            for p in getattr(self, name):
+                if len(p) < 2 or not isinstance(p[1], str):
+                    raise ValueError(f"{name}: expected (mz_diff, name, ...), got {p!r}")
+
+    def to_kwargs(self, include_mode=True):
+        '''Keyword arguments for extended.peaklist_to_khipu_list, or (include_mode=False)
+        for epdsConstructor.peaks_to_epdDict, whose mode is set on the constructor.'''
+        kw = {
+            'isotope_search_patterns': list(self.isotope_search_patterns),
+            'adduct_search_patterns': list(self.adduct_search_patterns),
+            'extended_adducts': list(self.extended_adducts),
+            'mz_tolerance_ppm': self.mz_tolerance_ppm,
+            'rt_tolerance': self.rt_tolerance,
+            'check_isotope_ratio': self.check_isotope_ratio,
+            'charges': list(self.charges),
+            'has_parent_masstrack': self.has_parent_masstrack,
+            'verbose': self.verbose,
+        }
+        if include_mode:
+            kw['mode'] = self.mode
+        return kw
+
+    def to_dict(self):
+        '''JSON-compatible record of the parameters (e.g. to save with results).'''
+        return dataclasses.asdict(self)

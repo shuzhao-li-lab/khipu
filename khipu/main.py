@@ -26,7 +26,7 @@ def main():
     parser = argparse.ArgumentParser(description='khipu, annotating metabolomics features to empCpds')
     parser.add_argument('-v', '--version', action='version', version=__version__, 
             help='print version and exit')
-    parser.add_argument('-m', '--mode', default='pos', 
+    parser.add_argument('-m', '--mode', default='pos', choices=['pos', 'neg'],
             help='mode of ionization, pos or neg')
     parser.add_argument('--ppm', default=5, type=float, 
             help='mass precision in ppm (part per million), same as mz_tolerance_ppm')
