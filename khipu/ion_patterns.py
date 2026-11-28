@@ -7,6 +7,30 @@
 # Chi, Y., Mitchell, J.M., Zheng, S., Thapa, M. and Li, S., 2026. Assessing the metabolomics “dark matter” by a detectable khipu model. Metabolomics, 22(3), p.79.
 
 
+import re as _re
+import typing
+
+
+class IsotopePattern(typing.NamedTuple):
+    '''m/z difference of an isotopologue relative to M0, e.g. (1.003355, '13C/12C', (0, 0.8)).
+
+    A plain tuple of the same shape works everywhere a pattern is expected;
+    ratio_range may be omitted (2-tuples) when abundance ratios are not checked.
+    '''
+    mz_diff: float
+    name: str
+    ratio_range: typing.Optional[typing.Tuple[float, float]] = None   # (min, max) of intensity ratio to M0
+
+
+class AdductPattern(typing.NamedTuple):
+    '''m/z difference of an adduct/modification relative to M+H+ (pos) or M-H- (neg),
+    e.g. (21.9820, 'Na/H'). Negative values describe neutral losses (in-source fragments).
+    A plain (mz_diff, name) tuple works everywhere a pattern is expected.
+    '''
+    mz_diff: float
+    name: str
+
+
 PROTON = 1.00727646677
 electron = 0.000549
 
@@ -107,3 +131,28 @@ extended_adducts = [
                              (-2.0155, '-2H')
 ]
 
+
+# Typed patterns. These are still tuples: indexing, slicing, sorting, equality with
+# plain tuples and JSON output are unchanged from khipu <= 2.
+isotope_search_patterns = [IsotopePattern(*x) for x in isotope_search_patterns]
+isotope_search_patterns_pos = [IsotopePattern(*x) for x in isotope_search_patterns_pos]
+isotope_search_patterns_neg = [IsotopePattern(*x) for x in isotope_search_patterns_neg]
+adduct_search_patterns = adduct_search_patterns_pos = [AdductPattern(*x) for x in adduct_search_patterns]
+adduct_search_patterns_neg = [AdductPattern(*x) for x in adduct_search_patterns_neg]
+extended_adducts = [AdductPattern(*x) for x in extended_adducts]
+
+
+_C13_NAME = _re.compile(r'^13C/12C(?:\*(\d+))?$')
+
+def count_13C(isotope_name):
+    '''Number of 13C atoms of an isotopologue name in the khipu grid, ignoring a charge
+    suffix: 'M0' -> 0, '13C/12C' -> 1, '13C/12C*2, 2x charged' -> 2.
+    None for other names (e.g. '37Cl/35Cl').
+    '''
+    name = isotope_name.split(',')[0].strip()
+    if name == 'M0':
+        return 0
+    m = _C13_NAME.match(name)
+    if m is None:
+        return None
+    return int(m.group(1)) if m.group(1) else 1

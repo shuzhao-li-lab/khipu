@@ -15,6 +15,7 @@ Welcome to khipu's documentation!
    :numbered:
 
    intro
+   developer
    modules
 
 

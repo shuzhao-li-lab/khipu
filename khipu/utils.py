@@ -3,16 +3,20 @@ Utility functions and m/z patterns.
 Adduct rules can be still better learned in the future.
 '''
 import json
-import numpy as np
-import networkx as nx
-import pandas as pd
-from mass2chem.search import build_centurion_tree, find_all_matches_centurion_indexed_list
-from mass2chem.formula import parse_chemformula_dict_comprehensive
-
 import logging
-# logging.basicConfig(filename='khipu.log', level=logging.INFO)   #  encoding='utf-8',
 
-from .ion_patterns import *
+import networkx as nx
+import numpy as np
+import pandas as pd
+from mass2chem.formula import parse_chemformula_dict_comprehensive
+from mass2chem.search import build_centurion_tree, find_all_matches_centurion_indexed_list
+
+# Backward compatibility: khipu <= 2 exposed all ion patterns from this module,
+# e.g. `from khipu.utils import adduct_search_patterns`. Keep re-exporting them.
+from .ion_patterns import *  # noqa: F401,F403
+from .ion_patterns import PROTON, adduct_search_patterns, adduct_search_patterns_neg
+
+logger = logging.getLogger(__name__)
 
 
 ADDUCT_TO_FORMULA_DELTAS = {}
@@ -37,7 +41,7 @@ for search_pattern in [*adduct_search_patterns, *adduct_search_patterns_neg]:
     else:
         l_fdict = {}
     net_fdict = {}
-    for key in set(list(g_fdict.keys()) + list(l_fdict.keys())):
+    for key in dict.fromkeys([*g_fdict, *l_fdict]):     # ordered union of keys
         net_fdict[key] = g_fdict.get(key, 0) - l_fdict.get(key, 0)
     ADDUCT_TO_FORMULA_DELTAS[search_pattern[1]] = (g_fdict, l_fdict, net_fdict)
 ADDUCT_TO_FORMULA_DELTAS["M+H+"] = ({"H": 1}, {}, {"H": 1})
@@ -65,6 +69,9 @@ def compute_multichaged_patterns(pattern=[(21.9820, 'Na/H'), (41.026549, 'ACN')]
         x[0] = x[0] / charge
         x[1] = x[1] + note
     return new
+
+# correctly spelled alias; the original name is kept for compatibility
+compute_multicharged_patterns = compute_multichaged_patterns
 
 def make_expected_adduct_index(mode='pos', 
                                pattern=[(21.9820, 'Na/H'), (41.026549, 'ACN')],
@@ -103,7 +110,7 @@ def khipu_list_to_ftable(khipu_list, field="MS1_pseudo_Spectra"):
 
 def read_features_from_text(text_table, 
                         id_col=0, mz_col=1, rtime_col=2, 
-                        intensity_cols=(3, 6), delimiter="\t"):
+                        intensity_cols=(3, 6), delimiter="\t", verbose=True):
     '''
     Read a text feature table into a list of features.
     
@@ -120,6 +127,10 @@ def read_features_from_text(text_table,
         column for retention time.
     intensity_cols: 
         range of columns for intensity values. E.g. (3,5) includes only col 3 and 4.
+    delimiter:
+        column delimiter, default tab.
+    verbose:
+        print the table header and number of features read.
     
     Return
     ------
@@ -134,8 +145,9 @@ def read_features_from_text(text_table,
     header = featureLines[0].split(delimiter)
     num_features = len(featureLines)-1
     # sanity check
-    print("table header looks like: \n  ", header[:intensity_cols[1]])
-    print("Read %d feature lines" %num_features)
+    if verbose:
+        print("table header looks like: \n  ", header[:intensity_cols[1]])
+        print("Read %d feature lines" %num_features)
     L = []
     for ii in range(1, num_features+1):
         if featureLines[ii].strip():
@@ -186,6 +198,41 @@ def make_peak_dict(peak_list):
         peak_dict[p[k]] = p
     return peak_dict
 
+def ordered_subgraph(G, nodes, node_position=None):
+    '''Return a new graph induced by `nodes`, with nodes and edges in the order of G.
+
+    networkx `G.subgraph(nodes)` iterates a small node subset in Python set order,
+    which depends on the string hash seed (PYTHONHASHSEED) and made khipu results
+    vary between runs. This keeps the order of G, as networkx does for large subsets.
+
+    Parameters
+    ----------
+    G : networkx graph.
+    nodes : iterable of nodes in G.
+    node_position : optional dict {node: index in G}, to avoid rescanning G
+        when called repeatedly (e.g. for every connected component).
+    '''
+    keep = set(nodes)
+    if node_position is None:
+        ordered = [n for n in G if n in keep]
+    else:
+        ordered = sorted(keep, key=node_position.__getitem__)
+    H = G.__class__()
+    H.graph.update(G.graph)
+    H.add_nodes_from((n, G.nodes[n]) for n in ordered)
+    seen = set()
+    for u in ordered:
+        for v, d in G.adj[u].items():
+            if v in keep and v not in seen:
+                H.add_edge(u, v, **d)
+        seen.add(u)
+    return H
+
+def connected_subgraphs(G):
+    '''Connected components of G as separate graphs, in deterministic order.'''
+    node_position = {n: i for i, n in enumerate(G)}
+    return [ordered_subgraph(G, c, node_position) for c in nx.connected_components(G)]
+
 def rt_matched_by_tolerance(P1, P2, rt_tolerance):
     return abs(P2['rtime']-P1['rtime']) < rt_tolerance
 
@@ -231,7 +278,75 @@ def assign_masstrack_ids_in_khipu(feature_dict, mz_tolerance_ppm=5):
     return feature_dict
 
 
-def get_isotopic_edge_pairs(list_peaks, 
+def _abundance(peak):
+    '''Intensity used for isotope ratio checks: 'height' (asari), else 'representative_intensity'
+    (as set by read_features_from_text).'''
+    if 'height' in peak:
+        return peak['height']
+    return peak['representative_intensity']
+
+def _rtime_variance(values):
+    '''Population variance, computed in a fixed order so equal inputs give identical floats.'''
+    n = len(values)
+    mean = sum(values) / n
+    return sum((x - mean) ** 2 for x in values) / n
+
+def select_features_by_rtime_variation(groups, rtimes):
+    '''Choose one feature per group (e.g. per mass track) so that the selected features
+    have the smallest variance in retention time.
+
+    This gives the same result as enumerating every combination (one feature per group)
+    and keeping the one of smallest rtime variance, without the exponential cost:
+    for a reference time mu, the best pick in each group is the feature closest to mu,
+    and that pick only changes where mu crosses a midpoint between two rtimes of the
+    same group. The combination of minimal variance is therefore the closest-to-mu
+    selection for some mu between consecutive midpoints, so checking one mu per
+    interval is exact.
+
+    Ties are broken deterministically: within a group, among features of equal rtime,
+    the smallest ID; among selections of equal variance, the smallest tuple of IDs
+    (in group order).
+
+    Parameters
+    ----------
+    groups : list of lists of feature IDs; one feature is chosen from each list.
+    rtimes : dict {feature ID: retention time}.
+
+    Returns
+    -------
+    selected : list of chosen feature IDs, one per group, in group order.
+    '''
+    if all(len(g) == 1 for g in groups):
+        return [g[0] for g in groups]
+
+    # candidates per group by rtime, ID; drop later features of an identical rtime
+    candidates = []
+    for g in groups:
+        seen, unique = set(), []
+        for rt, n in sorted((rtimes[n], n) for n in g):
+            if rt not in seen:
+                seen.add(rt)
+                unique.append((rt, n))
+        candidates.append(unique)
+
+    breakpoints = sorted({(a[0] + b[0]) / 2
+                          for c in candidates for a, b in zip(c, c[1:])})
+    if breakpoints:
+        mus = ([breakpoints[0] - 1.0]
+               + [(a + b) / 2 for a, b in zip(breakpoints, breakpoints[1:])]
+               + [breakpoints[-1] + 1.0])
+    else:
+        mus = [0.0]
+
+    best = None
+    for mu in mus:
+        selection = tuple(min(c, key=lambda x: (abs(x[0] - mu), x[1]))[1] for c in candidates)
+        key = (_rtime_variance([rtimes[n] for n in selection]), selection)
+        if best is None or key < best:
+            best = key
+    return list(best[1])
+
+def get_isotopic_edge_pairs(list_peaks,
                     mztree, 
                     search_patterns = [(1.003355, '13C/12C', (0, 0.8))],
                     mz_tolerance_ppm=5, 
@@ -274,9 +389,11 @@ def get_isotopic_edge_pairs(list_peaks,
             tmp = find_all_matches_centurion_indexed_list(P1['mz'] + mass_difference, mztree, mz_tolerance_ppm)
             for P2 in tmp:
                 if abs(P1['rtime']-P2['rtime']) <= isotope_rt_tolerance:
-                    if check_isotope_ratio and len(_pair) > 2:  # checking abundance ratio
-                        (abundance_ratio_min, abundance_ratio_max) = _pair[2]
-                        if abundance_ratio_min*P1['height'] < P2['height'] < abundance_ratio_max*P1['height']:
+                    ratio_range = _pair[2] if len(_pair) > 2 else None
+                    if check_isotope_ratio and ratio_range is not None:  # checking abundance ratio
+                        (abundance_ratio_min, abundance_ratio_max) = ratio_range
+                        h1, h2 = _abundance(P1), _abundance(P2)
+                        if abundance_ratio_min*h1 < h2 < abundance_ratio_max*h1:
                             matched.append( (P1['id'], P2['id'], relation) )
                     else:
                         matched.append( (P1['id'], P2['id'], relation) )
@@ -417,7 +534,7 @@ def peaks_to_networks(peak_list,
 
     G = nx.Graph()
     G.add_edges_from( edges )
-    subnetworks = [G.subgraph(c).copy() for c in nx.connected_components(G)]
+    subnetworks = connected_subgraphs(G)
 
     return subnetworks, peak_dict, edge_dict
 
@@ -445,7 +562,7 @@ def realign_isotopes(sorted_mz_peak_ids, isotope_search_patterns, mz_tolerance=0
         match = get_isotope_pattern_name(p[0] - M0[0], isotope_search_patterns, mz_tolerance)
         if match == 'Unknown':
             # _d["? " + p[1]] = p[1]
-            logging.info("Unknown isotope match ~ " + str(p))
+            logger.info("Unknown isotope match ~ " + str(p))
         else:
             _d[match] = p[1]
 
@@ -487,7 +604,7 @@ def get_isotope_pattern_name(mz, isotope_search_patterns, mz_tolerance=0.01):
     '''
     L = sorted([(abs(mz-x[0]), x[1]) for x in isotope_search_patterns])
     if L[0][0] > mz_tolerance:
-        logging.info("Warning no match in isotope_pattern: " + str(mz))
+        logger.info("Warning no match in isotope_pattern: " + str(mz))
         return 'Unknown'
     else:
         return L[0][1]

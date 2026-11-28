@@ -1,11 +1,5 @@
+# Docs build tools; khipu and its dependencies are installed from pyproject.toml.
+# Equivalent to: pip install -e ".[docs]"
 sphinx
 sphinx-rtd-theme
-myst_parser
-matplotlib
-numpy
-pandas
-treelib
-scipy
-networkx
-mass2chem
-setuptools
+myst-parser

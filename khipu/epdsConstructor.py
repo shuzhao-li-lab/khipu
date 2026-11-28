@@ -12,7 +12,9 @@ For assigned peaks/features, will calculate selectivity/score later too.
 # will add coelution_function
 # from mass2chem.search import is_coeluted_by_overlap, is_coeluted_by_distance
 
-from .extended import *
+# Backward compatibility: khipu <= 2 exposed everything in khipu.extended from this module.
+from .extended import *  # noqa: F401,F403
+from .extended import export_empCpd_khipu_list, peaklist_to_khipu_list
 
 class epdsConstructor:
     '''Wrapper class to organize a list of peaks/features into a list of empirical compounds.
@@ -42,6 +44,8 @@ class epdsConstructor:
                         check_isotope_ratio=False,
                         charges=[1, 2, 3],
                         has_parent_masstrack=True,
+                        verbose=True,
+                        workflow=None,
         ):
         '''
         Parameters
@@ -65,6 +69,7 @@ class epdsConstructor:
         mz_tolerance_ppm : ppm tolerance in examining m/z patterns.
         rt_tolerance : tolerance threshold for deviation in retetion time, arbitrary unit depending on input data.
                 Default intended as 2 seconds.
+        workflow : 'regular' or 'tracing' for workflow-specific rules; None applies none.
 
         Returns
         -------
@@ -81,8 +86,11 @@ class epdsConstructor:
                     mode=self.mode,
                     charges=charges,
                     has_parent_masstrack=has_parent_masstrack,
+                    verbose=verbose,
+                    workflow=workflow,
                     )
-        print("\n\n ~~~~~~ Got %d khipus, with %d features ~~~~~~~ \n\n" 
+        if verbose:
+            print("\n\n ~~~~~~ Got %d khipus, with %d features ~~~~~~~ \n\n" 
                     %(len(khipu_list), len(all_assigned_peaks)))
         empCpds = export_empCpd_khipu_list(khipu_list)
         epdDict = {}

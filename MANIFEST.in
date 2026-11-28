@@ -1,1 +1,3 @@
-include *.md LICENSE requirements.txt
+# tests/ and testdata/ are in the git repository; keep the sdist small
+prune tests
+include CHANGELOG.md

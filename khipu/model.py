@@ -6,13 +6,52 @@ Weavor is constructed once and provides the main algorithms and functions;
 Khipu is mainlty the data structures and built as one instance per emprical compound.
 So from one experiment/feature table, one may get 10**3 khipus.
 '''
+import logging
+
+import networkx as nx
 import numpy as np
 import pandas as pd
 import treelib
+from mass2chem.search import find_all_matches_centurion_indexed_list
 from scipy.optimize import curve_fit
+
+# Backward compatibility: khipu <= 2 exposed everything in khipu.utils from this module
+# via a star import (and notebooks use `from khipu.model import *`). Keep re-exporting.
+from .utils import *  # noqa: F401,F403
+from .ion_patterns import count_13C
 from .plot import plot_khipugram
-from .utils import *
-# import logging
+from .utils import (assign_masstrack_ids_in_khipu, connected_subgraphs, make_edge_tag,
+                    make_expected_adduct_index, ordered_subgraph, realign_isotopes,
+                    select_features_by_rtime_variation, _abundance, _rtime_variance)
+
+logger = logging.getLogger(__name__)
+
+EXPORT_MASS_DECIMALS = 6
+
+
+def trim_mass(value, decimals=EXPORT_MASS_DECIMALS):
+    '''Mass for export, rounded to `decimals` (default 6) after the decimal point.'''
+    try:
+        return round(float(value), decimals)
+    except (TypeError, ValueError):
+        return value
+
+
+def trim_intensity(value):
+    '''Intensity for export, rounded to an integer; NaN and non-numbers are kept as they are.'''
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return value
+    return int(round(value)) if value == value and abs(value) != float('inf') else value
+
+
+def _trimmed_feature(feature):
+    '''Copy of a feature for export, with representative_intensity as an integer.'''
+    out = dict(feature)
+    if 'representative_intensity' in out:
+        out['representative_intensity'] = trim_intensity(out['representative_intensity'])
+    return out
 
 class Weavor:
     '''For each experiment, this class sets up a grid of isotopes and adducts,
@@ -20,9 +59,12 @@ class Weavor:
     '''
     def __init__(self, peak_dict, 
                 isotope_search_patterns, adduct_search_patterns, 
-                mz_tolerance_ppm=5, mode='pos', charge=1, parent_masstrack=False):
-        '''Initiate mzgrid and indices.        
+                mz_tolerance_ppm=5, mode='pos', charge=1, parent_masstrack=False,
+                workflow=None):
+        '''Initiate mzgrid and indices.
+        workflow : 'regular', 'tracing' or None, for workflow-specific rules in Khipu.build_khipu.
         '''
+        self.workflow = workflow
         self.mode = mode
         self.charge = charge
         self.parent_masstrack = parent_masstrack                          # parent_masstrack from asari 
@@ -229,7 +271,7 @@ class Weavor:
             The root should be inferred from best overall pattern match.
             A pseudo-root is not necessarily M0, which may not be detected in perfect labeling experiments.
 
-            Enforce unique node per grid, by best rtime with future option of a fitness function (Khipu.clean()). 
+            Enforce unique node per m/z, by smallest rtime variation with future option of a fitness function (Khipu.clean()). 
             Extra nodes go to a new khipu.
         '''
         mz_features = [(self.peak_dict[f]['mz'], f) for f in nodes_to_use]
@@ -349,7 +391,6 @@ class Khipu:
         self.khipu_grid : pd.DataFrame
         self.neutral_mass : inferred neutral mass for the khipu compound
         '''
-        logging.basicConfig(filename='khipu.log', level=logging.INFO)   #  encoding='utf-8',
 
         self._size_limit_ = WeavorInstance._size    # Set max limit of feature number based on grid size
         self.charge = WeavorInstance.charge
@@ -367,7 +408,10 @@ class Khipu:
 
         else:
             self.clean(WeavorInstance, mz_tolerance_ppm)
-            self.clean_network = self.input_network.subgraph(self.nodes_to_use)
+            self.clean_network = ordered_subgraph(self.input_network, self.nodes_to_use)
+            if len(self.nodes_to_use) < 2:
+                self.dismiss("single feature left after clean")
+                return
             
             isotopic_edges, adduct_edges = [], []
             for e in self.clean_network.edges(data=True):
@@ -391,15 +435,83 @@ class Khipu:
                     WeavorInstance.build_trunk_only_grid(adduct_edges)
             else:
                 self.valid = False
-                logging.info(
+                logger.info(
                     '\t'.join([str(x) for x in [
                         "Empty network - ", self.nodes_to_use, isotopic_edges, adduct_edges, 
                                         self.input_network.edges(data=True)
                     ]])
                 )
             
+        if self.feature_map and getattr(WeavorInstance, 'workflow', None) == 'regular':
+            self.enforce_13C_order(WeavorInstance)
+
         if self.feature_map:
             self.get_pruned_network()
+            if len(self.feature_map) < 2:
+                self.valid = False
+                logger.info("Dismissed khipu with a single feature on the grid: %s",
+                            list(self.feature_map))
+
+    def enforce_13C_order(self, WeavorInstance):
+        '''Rule for regular data (naturally occurring isotopes only): within each adduct,
+        intensities must decrease M0 > M1 > M2 > M3 ..., where Mn has n 13C atoms.
+        An isotopologue is dismissed if its intensity is not lower than that of the one
+        below it, or if the one below is missing or dismissed (e.g. no M1 -> no M2).
+        Intensity is 'height' if available, else 'representative_intensity'.
+        Other isotopes (e.g. 37Cl/35Cl) are not part of this series and are not checked.
+
+        Dismissed features are removed from feature_map and khipu_grid; get_pruned_network()
+        then releases them to form new khipus. neutral_mass is refit on the remaining features.
+
+        Updates
+        -------
+        self.feature_map, self.khipu_grid, self.neutral_mass
+        self.dismissed_isotopologues : list of feature IDs
+
+        Returns
+        -------
+        dismissed : list of feature IDs
+        '''
+        series = {}             # adduct -> {number of 13C: feature}
+        for f, (iso, adduct) in self.feature_map.items():
+            n = count_13C(iso)
+            if n is not None:
+                series.setdefault(adduct, {})[n] = f
+
+        dismissed = []
+        for adduct, by_n in series.items():
+            previous = by_n.get(0)                  # M0; None if absent
+            for n in range(1, max(by_n) + 1):
+                f = by_n.get(n)
+                if f is None:
+                    previous = None                 # missing: all higher ones are dismissed
+                elif previous is not None and \
+                        _abundance(self.feature_dict[f]) < _abundance(self.feature_dict[previous]):
+                    previous = f
+                else:
+                    dismissed.append(f)
+                    previous = None
+
+        self.dismissed_isotopologues = dismissed
+        if dismissed:
+            for f in dismissed:
+                iso, adduct = self.feature_map.pop(f)
+                self.khipu_grid.loc[iso, adduct] = ''
+            if len(self.feature_map) >= 2:
+                self.neutral_mass = WeavorInstance.regress_neutral_mass(self.feature_map)
+            logger.info("Dismissed isotopologues against M0 > M1 > M2 ... (regular workflow): %s",
+                        dismissed)
+        return dismissed
+
+    def dismiss(self, reason):
+        '''Mark this khipu invalid (it is not exported). Redundant features are still
+        released as pruned_network, so they can form new khipus; the remaining feature(s)
+        are left unassigned, available to later searches.
+        '''
+        self.valid = False
+        logger.info("Dismissed khipu (%s): %s", reason, self.nodes_to_use)
+        if self.redundant_nodes:
+            self.pruned_network = ordered_subgraph(self.input_network, self.redundant_nodes)
 
 
     def get_pruned_network(self):
@@ -414,12 +526,24 @@ class Khipu:
         _used_nodes = set(self.feature_map.keys())
         self.redundant_nodes += [n for n in self.nodes_to_use if n not in _used_nodes]
         if self.redundant_nodes:
-            self.pruned_network = self.input_network.subgraph(self.redundant_nodes)
-        self.nodes_to_use = _used_nodes
+            self.pruned_network = ordered_subgraph(self.input_network, self.redundant_nodes)
+        self.nodes_to_use = [n for n in self.nodes_to_use if n in _used_nodes]
 
     def clean(self, WeavorInstance, mz_tolerance_ppm):
         '''Clean up the input subnetwork, only using unique features to build a khipu frame.
         Redundant features are kept aside. The leftover features will be sent off to build new khipus.
+
+        A khipu should not contain multiple features of the same m/z (parent_masstrack_id).
+        Among all graphs formed by choosing one feature per m/z, the one of smallest
+        variation in retention time across its member features is kept
+        (see utils.select_features_by_rtime_variation); the other features are released
+        as redundant_nodes. Before v3, each m/z picked the feature closest to the median
+        rtime of the input network independently.
+
+        Releasing a feature can disconnect the selected graph. Only its largest connected
+        piece is kept (ties: smaller rtime variance, then graph order); features in other
+        pieces are released as redundant_nodes too. If a single feature is left,
+        build_khipu() dismisses the khipu.
 
         Updates
         -------
@@ -443,20 +567,31 @@ class Khipu:
                                                                    mz_tolerance_ppm,
                                                                    WeavorInstance.parent_masstrack
                                                                    )
-        self.median_rtime = np.median([self.feature_dict[n]['rtime'] for n in self.input_network])
-        for k,v in self.mzstr_dict.items():
-            # v as list of node IDs
-            if len(v) == 1:
-                self.nodes_to_use.append(v[0])
-            else:
-                sorted_by_rtime_match = sorted(
-                    [(abs(self.feature_dict[n]['rtime'] - self.median_rtime), n) for n in v]
-                )
-                self.nodes_to_use.append(sorted_by_rtime_match[0][1])
-                self.redundant_nodes += [n[1] for n in sorted_by_rtime_match[1:]]
+        
+        groups = list(self.mzstr_dict.values())          # node IDs per parent_masstrack_id
+        rtimes = {n: self.feature_dict[n]['rtime'] for g in groups for n in g}
+        selected = select_features_by_rtime_variation(groups, rtimes)
+        for g, chosen in zip(groups, selected):
+            self.nodes_to_use.append(chosen)
+            self.redundant_nodes += [n for n in g if n != chosen]
+
+        # keep the largest connected piece of the selected graph; release the rest
+        pieces = connected_subgraphs(ordered_subgraph(self.input_network, self.nodes_to_use))
+        if len(pieces) > 1:
+            def _piece_rank(indexed_piece):
+                i, g = indexed_piece
+                variance = _rtime_variance([self.feature_dict[n]['rtime'] for n in g])
+                return (-g.number_of_nodes(), variance, i)
+            _, kept = min(enumerate(pieces), key=_piece_rank)
+            released = [n for n in self.nodes_to_use if n not in kept]
+            logger.info("Disconnected after selecting one feature per m/z; kept %s, released %s",
+                        list(kept.nodes()), released)
+            self.redundant_nodes += released
+            self.nodes_to_use = [n for n in self.nodes_to_use if n in kept]
 
         self.sorted_mz_peak_ids = self.sort_nodes_by_mz()
         self.root = self.sorted_mz_peak_ids[0][1]
+        self.median_rtime = np.median([self.feature_dict[n]['rtime'] for n in self.nodes_to_use])
 
     def down_size(self):
         '''If input_network is too big, down size by selected the features of highest abundance.
@@ -467,8 +602,8 @@ class Khipu:
         ]
         _N = len(use_nodes)
         use_nodes = sorted(use_nodes, reverse=True)[:self._size_limit_]
-        print("Downsized input network with %d features, highest peak at %s " %(_N, use_nodes[0][1]))
-        new_network = self.input_network.subgraph([x[1] for x in use_nodes])
+        logger.info("Downsized input network with %d features, highest peak at %s ", _N, use_nodes[0][1])
+        new_network = ordered_subgraph(self.input_network, [x[1] for x in use_nodes])
         return new_network
 
     def get_feature_dict(self, peak_dict, mz_tolerance_ppm, has_parent_masstrack):
@@ -525,7 +660,7 @@ class Khipu:
             Not checking if abstracted_adduct_edges are fully connected.
         '''
         G = nx.Graph(isotopic_edges)
-        subnetworks = [G.subgraph(c).copy() for c in nx.connected_components(G)]
+        subnetworks = connected_subgraphs(G)
         _dict_branch, branch_dict = {}, {}
         _ii = 0
         for g in subnetworks:
@@ -537,7 +672,7 @@ class Khipu:
             _ii += 1
 
         # root_branch = _dict_branch.get(self.root, self.root)
-        tmp, tracker, abstracted_adduct_edges = [], [], []
+        tmp, tracker, abstracted_adduct_edges = [], set(), []
         for e in adduct_edges:
             if self.feature_dict[e[0]]['mz'] > self.feature_dict[e[1]]['mz']:
                 e = (e[1], e[0], e[2])
@@ -549,7 +684,7 @@ class Khipu:
             tt = make_edge_tag(e)
             if tt not in tracker:
                 abstracted_adduct_edges.append(e)
-                tracker.append(tt)
+                tracker.add(tt)
 
         return abstracted_adduct_edges, branch_dict
 
@@ -593,7 +728,7 @@ class Khipu:
                     _new_anno_dict[e1] = (_iso, _ad + ',' + relation)
                     self.feature_dict[e1] = best_match_peak
 
-        _new_adduct_index = list(set([x[1] for x in _new_anno_dict.values()]))
+        _new_adduct_index = list(dict.fromkeys(x[1] for x in _new_anno_dict.values()))
         _new_df = pd.DataFrame( np.empty((self.khipu_grid.shape[0], len(_new_adduct_index)), 
                             dtype=str),
                             index=self.khipu_grid.index,
@@ -646,11 +781,12 @@ class Khipu:
         '''
         print(self.khipu_grid.T)
         
-    def plot_khipu_diagram(self, savepdf=''):
+    def plot_khipu_diagram(self, savepdf='', only_occupied=True):
         '''Plot the khipu grid as diagram.
-        Use MatPlotLib as default engine.
+        Use MatPlotLib as default engine (optional: pip install "khipu-metabolomics[plot]").
+        only_occupied : show only rows and columns with at least one feature (default).
         '''
-        plot_khipugram(self.get_khipu_intensities(), savepdf)
+        plot_khipugram(self.get_khipu_intensities(), savepdf, only_occupied=only_occupied)
 
     def plot_khipu_diagram_rotated(self):
         pass
@@ -667,6 +803,16 @@ class Khipu:
         '''Format khipu to empirical compound, with added ion notions.
         A small number of features do not map the khipu grid (e.g. their edges violate DAG rules). 
         They are kept in empCpd as "undetermined".
+
+        MS1_pseudo_Spectra lists the features of the khipu (nodes_to_use), then the features
+        added by the extended search (in feature_map, not in nodes_to_use), e.g. modification
+        'M+H+,H2O'. Extended-search features can belong to several khipus; each khipu exports
+        its own annotation. Before khipu 3, extended-search features were not exported.
+
+        Exported values are trimmed (khipu >= 3): neutral_formula_mass to 6 decimals,
+        representative_intensity to an integer. Exported features are copies; the input peak
+        dicts of the khipu's own features are still annotated in place (isotope, modification,
+        ion_relation), as before, and keep their full values.
         '''
         if not id:
             id = 'root@' + str(round(self.neutral_mass, 4))
@@ -684,17 +830,41 @@ class Khipu:
                 # self.print()
                 ion = self.feature_dict[n]
                 ion['ion_relation'] = 'undetermined'
-            features.append( ion )
+            features.append( _trimmed_feature(ion) )
+
+        core = set(self.nodes_to_use)
+        for n, (m, a) in self.feature_map.items():
+            if n in core:
+                continue
+            ion = dict(self.feature_dict[n])        # copy: may be shared with other khipus
+            ion['isotope'] = m
+            ion['modification'] = a
+            ion['ion_relation'] = ','.join([m, a])
+            features.append( _trimmed_feature(ion) )
 
         return {
             'interim_id': id, 
-            'neutral_formula_mass': self.neutral_mass,
+            'neutral_formula_mass': trim_mass(self.neutral_mass),
             'neutral_formula': None,
             'Database_referred': [],
             'identity': [],
             'MS1_pseudo_Spectra': features,
             'MS2_Spectra': [],
+            'khipugram': self.khipugram_axes(),
             }
+
+    def khipugram_axes(self):
+        '''Row and column order of the khipu grid, for visualization from JSON
+        (khipu.khipugram, khipu.dashboard): {'isotopes': [...], 'adducts': [...], 'charge': n}.
+        Isotopes are rows (M0 first), adducts are columns (M+H+ or M-H- first; extended
+        search adds columns such as 'M+H+,H2O').
+        '''
+        grid = self.khipu_grid
+        return {
+            'isotopes': [str(x) for x in grid.index],
+            'adducts': [str(x) for x in grid.columns],
+            'charge': int(getattr(self, 'charge', 1)),
+        }
 
 
     #---------- shorthand names --------------

@@ -421,7 +421,7 @@ def get_isotope_data(data_path=None):
     
     if data_path is None:
         parsed_data = []
-        iso_data = ISOTOPE_RAW_DATA[0].split("\n")
+        iso_data = ISOTOPE_RAW_DATA.split("\n")
         for line in iso_data[1:]:
             element, mass, abundance = line.strip().split(",")
             parsed_data.append({

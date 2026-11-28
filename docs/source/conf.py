@@ -23,7 +23,12 @@ sys.path.insert(0, os.path.abspath(dir_path))
 project = 'khipu'
 copyright = '2023, Shuzhao Li, Shujian Zheng'
 author = 'Shuzhao Li'
-release = '0.6.0'
+
+# single source of version: khipu/__init__.py (read as text, without importing khipu)
+import re
+with open(os.path.join(dir_path, 'khipu', '__init__.py')) as _f:
+    release = re.search(r'^__version__ = "([^"]+)"', _f.read(), re.M).group(1)
+version = release
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration

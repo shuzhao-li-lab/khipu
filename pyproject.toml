@@ -1,0 +1,69 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "khipu-metabolomics"
+dynamic = ["version"]
+description = "Generalized tree structure to annotate untargeted metabolomics and stable isotope tracing data"
+readme = "README.md"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+authors = [{ name = "Shuzhao Li", email = "shuzhao.li@gmail.com" }]
+keywords = ["chemistry", "bioinformatics", "mass spectrometry", "metabolomics"]
+requires-python = ">=3.10"
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Natural Language :: English",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+    "Topic :: Scientific/Engineering :: Chemistry",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+dependencies = [
+    "intervaltree",
+    "mass2chem",
+    "networkx",
+    "numpy",
+    "pandas",
+    "scipy",
+    "treelib",
+]
+
+[project.optional-dependencies]
+# isotope tracing workflow: natural abundance correction (khipu.analysis)
+tracing = ["isocor"]
+# khipugram plots with matplotlib (khipu.plot)
+plot = ["matplotlib"]
+# dashboard of interactive khipugrams in a web browser (khipu --viz, khipu.dashboard)
+viz = ["panel>=1.0", "bokeh>=3"]
+all = ["khipu-metabolomics[tracing,plot,viz]"]
+test = ["pytest"]
+docs = ["sphinx", "sphinx-rtd-theme", "myst-parser"]
+
+[project.scripts]
+khipu = "khipu.command_line:main"
+
+[project.urls]
+Homepage = "https://github.com/shuzhao-li-lab/khipu"
+Documentation = "https://khipu.readthedocs.io"
+Source = "https://github.com/shuzhao-li-lab/khipu"
+Issues = "https://github.com/shuzhao-li-lab/khipu/issues"
+Changelog = "https://github.com/shuzhao-li-lab/khipu/blob/main/CHANGELOG.md"
+
+[tool.setuptools]
+packages = ["khipu"]
+
+[tool.setuptools.dynamic]
+version = { attr = "khipu.__version__" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

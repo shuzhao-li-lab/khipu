@@ -1,8 +1,29 @@
 '''
-To-do: add extended_adducts to function arguments.
+Wrapper functions for khipu workflows (feature list -> khipus -> empCpds),
+and diagnostic extensions to the Khipu class.
 '''
+import json
+import logging
+from collections import deque
 
-from .model import *
+import networkx as nx
+import numpy as np
+import pandas as pd
+import treelib
+
+# Backward compatibility: khipu <= 2 exposed everything in khipu.model (and thus
+# khipu.utils and khipu.ion_patterns) from this module, and notebooks rely on
+# `from khipu.extended import *`. Keep re-exporting.
+from .model import *  # noqa: F401,F403
+from .ion_patterns import (PROTON, adduct_search_patterns, extended_adducts,
+                           isotope_search_patterns)
+from . import ion_patterns
+from .model import Khipu, Weavor
+from .parameters import KhipuParameters, RATIO_TRACING_NOTE, WORKFLOWS, normalize_workflow
+from .utils import (build_centurion_tree, compute_multichaged_patterns, connected_subgraphs,
+                    make_peak_dict, make_peak_tag, peaks_to_networks, read_features_from_text)
+
+logger = logging.getLogger(__name__)
 
 class khipu_diagnosis(Khipu):
     '''Added diagnostic and exploratory functions to khipu class.
@@ -122,7 +143,7 @@ class khipu_diagnosis(Khipu):
         as expected_grid_mz_values can also be shifted by measurement error in root m/z.
         '''
         expected = np.array(expected_grid_mz_values).T
-        khipu_grid = pd.DataFrame( np.empty(expected.shape, dtype=np.str),
+        khipu_grid = pd.DataFrame( np.empty(expected.shape, dtype=str),
                             index=self.isotope_index,
                             columns=self.adduct_index,
                             dtype=str)
@@ -134,16 +155,19 @@ class khipu_diagnosis(Khipu):
 
 # -----------------------------------------------------------------------------
 
-def local_read_file(infile, start_col=3, end_col=6):
+def local_read_file(infile, start_col=3, end_col=6, verbose=True):
     '''The input feature table must be a tab delimited file, with the first four columns as:
     ID, m/z, retention_time, intensity.
     Example data at '../testdata/full_Feature_table.tsv'.
     Returns peaklist
     '''
-    print("Working on file ", infile)
-    peaklist = read_features_from_text(open(infile).read(),
-                    id_col=0, mz_col=1, rtime_col=2, intensity_cols=(start_col, end_col), delimiter="\t"
-    )
+    if verbose:
+        print("Working on file ", infile)
+    with open(infile) as f:
+        peaklist = read_features_from_text(f.read(),
+                    id_col=0, mz_col=1, rtime_col=2, intensity_cols=(start_col, end_col), delimiter="\t",
+                    verbose=verbose,
+        )
     return peaklist
 
 def khipu_annotate(args):
@@ -156,26 +180,26 @@ def khipu_annotate(args):
     See also:
         epdsConstructor.epdsConstructor for similar but embedded workflow.
     '''
-    adduct_patterns = adduct_search_patterns
-    singleton_ion = 'M+H+'
-    delta_mz = PROTON
-    if args.mode == 'neg':
-        adduct_patterns = adduct_search_patterns_neg
-        delta_mz = -PROTON
-        singleton_ion = 'M-H-'
+    workflow = getattr(args, 'workflow', None)
+    if workflow is None:            # args from khipu <= 2: -r/--regular or else tracing patterns
+        workflow = 'regular' if getattr(args, 'regular', False) else 'tracing'
+    params = KhipuParameters(
+        mode=args.mode,
+        mz_tolerance_ppm=args.ppm,
+        rt_tolerance=args.rtol,
+        check_isotope_ratio=args.ratio,
+        workflow=workflow,
+    )
+    print("Workflow: %s; isotope search up to %s" %(params.workflow,
+                                                   params.isotope_search_patterns[-1][1]))
+    if params.mode == 'neg':
+        singleton_ion, delta_mz = 'M-H-', -PROTON
+    else:
+        singleton_ion, delta_mz = 'M+H+', PROTON
 
     peaklist = local_read_file(infile=args.input, start_col=args.start, end_col=args.end)
     peak_dict = make_peak_dict(peaklist)
-    khipu_list, all_assigned_peaks = peaklist_to_khipu_list(peaklist, 
-                    isotope_search_patterns=isotope_search_patterns[:3] if args.regular else isotope_search_patterns, 
-                    adduct_search_patterns=adduct_patterns,
-                    extended_adducts=extended_adducts,
-                    mz_tolerance_ppm=args.ppm,
-                    rt_tolerance=args.rtol,
-                    check_isotope_ratio=args.ratio,
-                    mode=args.mode,
-                    charges=[1, 2, 3],
-                    )
+    khipu_list, all_assigned_peaks = peaklist_to_khipu_list(peaklist, **params.to_kwargs())
 
     print("\n ~~~~~~ Got %d khipus, with %d features ~~~~~~~ \n\n" 
                 %(len(khipu_list), len(all_assigned_peaks)))
@@ -188,6 +212,28 @@ def khipu_annotate(args):
         json.dump(empCpds, f, ensure_ascii=False, indent=2)
 
     export_khipu_table(outfile.replace(".json", ".tsv"), peak_dict, empCpds, singleton_ion, delta_mz)
+    print(f"Result exported to {outfile} json/tsv.")
+
+def _check_mode_and_adducts(mode, adduct_search_patterns):
+    '''Warn about a mismatch that otherwise passes silently: mode='neg' with the default
+    (positive mode) adduct patterns, or the reverse; or an unknown mode, run as negative.'''
+    if mode not in ('pos', 'neg'):
+        logger.warning("mode %r is neither 'pos' nor 'neg'; it is treated as negative mode.", mode)
+    if mode != 'pos' and adduct_search_patterns is ion_patterns.adduct_search_patterns:
+        logger.warning("mode=%r with the positive-mode adduct_search_patterns (the default); "
+                       "pass adduct_search_patterns=adduct_search_patterns_neg, or use "
+                       "KhipuParameters(mode='neg').", mode)
+    if mode == 'pos' and adduct_search_patterns is ion_patterns.adduct_search_patterns_neg:
+        logger.warning("mode='pos' with adduct_search_patterns_neg.")
+
+def _check_workflow(workflow):
+    '''None, or the normalized workflow name; ValueError if unknown.'''
+    if workflow is None:
+        return None
+    name = normalize_workflow(workflow)
+    if name is None:
+        raise ValueError(f"workflow must be one of {tuple(WORKFLOWS)} or None, got {workflow!r}")
+    return name
 
 def peaklist_to_khipu_list(peaklist, 
                     isotope_search_patterns=isotope_search_patterns, 
@@ -199,16 +245,36 @@ def peaklist_to_khipu_list(peaklist,
                     mode='pos',
                     charges=[1, 2, 3],
                     has_parent_masstrack=False,
+                    verbose=True,
+                    workflow=None,
                     ):
     '''A wrapper function easier for local data analysis.
     peaklist : list of input peaks/features in JSON notion as defined in Khipu or MetDataModel.
     charges : multiple-charged ions considered.
+    verbose : print the search grid and progress for each charge.
+    workflow : 'regular' (natural isotopes only) or 'tracing' (isotope tracing), for
+    workflow-specific rules; None (default here) applies none, as in khipu <= 2.
+    Rules for 'regular': isotopologue intensities must decrease M0 > M1 > M2 ...
+    (Khipu.enforce_13C_order). check_isotope_ratio is ignored for 'tracing';
+    with None it applies as in khipu <= 2.
+    The search patterns are not changed by workflow here; KhipuParameters selects
+    default isotope patterns by workflow.
     return khipu_list, all_assigned_peaks
+
+    See parameters.KhipuParameters to set these in one place, e.g.::
+
+        peaklist_to_khipu_list(peaklist, **KhipuParameters(mode='neg').to_kwargs())
     '''
-    print("\n")
-    print("Multiple charges considered: " + str(charges))
-    print("\n")
-    khipu_list, assigned_peaks = [], []
+    _check_mode_and_adducts(mode, adduct_search_patterns)
+    workflow = _check_workflow(workflow)
+    if check_isotope_ratio and workflow == 'tracing':
+        logger.warning(RATIO_TRACING_NOTE)
+        check_isotope_ratio = False
+    if verbose:
+        print("\n")
+        print("Multiple charges considered: " + str(charges))
+        print("\n")
+    khipu_list, assigned_peaks = [], set()
 
     for ch in charges:
         iso_patterns = compute_multichaged_patterns(isotope_search_patterns, ch)
@@ -227,16 +293,19 @@ def peaklist_to_khipu_list(peaklist,
                     mode=mode,
                     charge=ch,
                     parent_masstrack = has_parent_masstrack,
+                    workflow=workflow,
                     )
-        print("Khipu search grid: ")
-        print(WV.mzgrid)
+        if verbose:
+            print("Khipu search grid: ")
+            print(WV.mzgrid)
         kps = graphs_to_khipu_list(
             subnetworks, WV, mz_tolerance_ppm=mz_tolerance_ppm, id_start=len(khipu_list),
             )
-        print(f"Constructed {len(kps)} khipus in this round.")
-        print("\n")
+        if verbose:
+            print(f"Constructed {len(kps)} khipus in this round.")
+            print("\n")
         for KP in kps:
-            assigned_peaks += KP.nodes_to_use
+            assigned_peaks.update(KP.nodes_to_use)
         khipu_list += kps
     
     dict_extended_adducts = {}
@@ -259,18 +328,24 @@ def graphs_to_khipu_list(subnetworks, WeavorInstance, mz_tolerance_ppm, id_start
     '''
     khipu_list, khipu_list_valid = [], []
     for g in subnetworks:
-        if g.number_of_edges() > 0:
-            KP = Khipu(g)
+        if g.number_of_edges() == 0:
+            continue
+        # Features released by a khipu (pruned_network) are rebuilt as new khipus, and so on.
+        # Before v3 only the last piece of a split pruned_network was followed further,
+        # so features released from the other pieces stayed unassigned.
+        queue = deque([g])
+        while queue:
+            G = queue.popleft()
+            KP = Khipu(G)
             KP.build_khipu(WeavorInstance, mz_tolerance_ppm)
             khipu_list.append(KP)
-            while KP.redundant_nodes and KP.pruned_network and KP.pruned_network.edges():
-                # make sure pruned_network is connected
-                more_subnets = [KP.pruned_network.subgraph(c).copy() 
-                                        for c in nx.connected_components(KP.pruned_network)]
-                for _G in more_subnets:
-                    KP = Khipu(_G)
-                    KP.build_khipu(WeavorInstance, mz_tolerance_ppm)
-                    khipu_list.append(KP)
+            pruned = KP.pruned_network
+            if KP.redundant_nodes and pruned is not None and pruned.number_of_edges() > 0:
+                if pruned.number_of_nodes() >= G.number_of_nodes():    # guard; should not happen
+                    logger.warning("pruned_network not smaller than its input; skipped: %s",
+                                   list(pruned.nodes()))
+                    continue
+                queue.extend(connected_subgraphs(pruned))
 
     # assign IDs
     ii = id_start
@@ -293,9 +368,9 @@ def extend_khipu_list(khipu_list,
     Returns updated khipu_list and list_assigned_peaks.
     New in version 0.7: multiple charges are accommodated via dict_extended_adducts.
     '''
-    list_assigned_peaks = []
+    list_assigned_peaks = set()
     for KP in khipu_list:
-        list_assigned_peaks += KP.nodes_to_use
+        list_assigned_peaks.update(KP.nodes_to_use)
     # unassigned_peaks = [v for x,v in peak_dict.items() if x not in list_assigned_peaks]
     unassigned_peaks = [p for p in peaklist if p['id'] not in list_assigned_peaks]
     mztree = build_centurion_tree(unassigned_peaks)
@@ -306,9 +381,9 @@ def extend_khipu_list(khipu_list,
                             mz_tolerance_ppm, 
                             rt_tolerance
                             )
-        list_assigned_peaks += added_peaks
+        list_assigned_peaks.update(added_peaks)
 
-    return khipu_list, set(list_assigned_peaks)
+    return khipu_list, list_assigned_peaks
 
 def export_json_khipu_list(khipu_list):
     J = []
@@ -321,6 +396,8 @@ def export_empCpd_khipu_list(khipu_list):
     Wrapper of khipu.format_to_epds().
     A small number of features are "undetermined", as they came due to initial edges but violate DAG rules. 
     They are sent off for a new khipu.
+    Features found by the extended search are included (khipu >= 3); one such feature can be
+    in several empirical compounds.
     '''
     J = []
     for KP in khipu_list:
@@ -333,10 +410,10 @@ def export_khipu_table(outfile, peak_dict, json_khipu_list, singleton_ion='M+H+'
     '''
     header = ['id', 'mz', 'rtime', 'interim_id', 'neutral_formula_mass', 'isotope', 'modification', 'ion_relation']
     s = '\t'.join(header).replace('interim_id', 'empCpd') + '\n'
-    in_khipu_list = []
+    in_khipu_list = set()
     for J in json_khipu_list:
         for F in J["MS1_pseudo_Spectra"]:
-            in_khipu_list.append(F['id'])
+            in_khipu_list.add(F['id'])
             s += '\t'.join([
                 F['id'], str(F['mz']), str(F['rtime']), J['interim_id'], str(J['neutral_formula_mass']), 
                 F.get('isotope', ''), F.get('modification', ''), F['ion_relation']
