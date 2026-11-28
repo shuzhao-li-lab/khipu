@@ -1,4 +1,4 @@
-__version__ = "3.0.0.dev0"
+__version__ = "3.0.0"
 
 # Submodules load on first use, so `import khipu` stays light.
 # `khipu.analysis`, `khipu.extended` etc. work as before, e.g.
