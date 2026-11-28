@@ -4,6 +4,7 @@ and diagnostic extensions to the Khipu class.
 '''
 import json
 import logging
+from collections import deque
 
 import networkx as nx
 import numpy as np
@@ -285,17 +286,24 @@ def graphs_to_khipu_list(subnetworks, WeavorInstance, mz_tolerance_ppm, id_start
     '''
     khipu_list, khipu_list_valid = [], []
     for g in subnetworks:
-        if g.number_of_edges() > 0:
-            KP = Khipu(g)
+        if g.number_of_edges() == 0:
+            continue
+        # Features released by a khipu (pruned_network) are rebuilt as new khipus, and so on.
+        # Before v3 only the last piece of a split pruned_network was followed further,
+        # so features released from the other pieces stayed unassigned.
+        queue = deque([g])
+        while queue:
+            G = queue.popleft()
+            KP = Khipu(G)
             KP.build_khipu(WeavorInstance, mz_tolerance_ppm)
             khipu_list.append(KP)
-            while KP.redundant_nodes and KP.pruned_network and KP.pruned_network.edges():
-                # make sure pruned_network is connected
-                more_subnets = connected_subgraphs(KP.pruned_network)
-                for _G in more_subnets:
-                    KP = Khipu(_G)
-                    KP.build_khipu(WeavorInstance, mz_tolerance_ppm)
-                    khipu_list.append(KP)
+            pruned = KP.pruned_network
+            if KP.redundant_nodes and pruned is not None and pruned.number_of_edges() > 0:
+                if pruned.number_of_nodes() >= G.number_of_nodes():    # guard; should not happen
+                    logger.warning("pruned_network not smaller than its input; skipped: %s",
+                                   list(pruned.nodes()))
+                    continue
+                queue.extend(connected_subgraphs(pruned))
 
     # assign IDs
     ii = id_start

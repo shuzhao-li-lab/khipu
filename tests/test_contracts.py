@@ -298,3 +298,37 @@ def test_clean_dismisses_single_feature_khipu():
     khipus = graphs_to_khipu_list([G], WV, mz_tolerance_ppm=5)
     assert all(len(k.nodes_to_use) >= 2 for k in khipus)
     assert [sorted(k.nodes_to_use) for k in khipus] == [['X2', 'Y1']]
+
+
+def test_graphs_to_khipu_list_follows_every_pruned_piece(monkeypatch):
+    '''Released features from *every* piece of a split pruned_network are rebuilt
+    (before v3 only the last piece was followed).'''
+    import networkx as nx
+    import khipu.extended as ext
+    from khipu.utils import ordered_subgraph
+
+    class FakeKhipu:
+        '''Keeps the first edge of its network, releases all other nodes.'''
+        def __init__(self, g):
+            self.input_network, self.valid, self.id = g, True, ''
+        def build_khipu(self, WV, ppm):
+            u, v = next(iter(self.input_network.edges()))
+            self.nodes_to_use = [u, v]
+            self.neutral_mass = 100.0
+            self.redundant_nodes = [n for n in self.input_network if n not in (u, v)]
+            self.pruned_network = (ordered_subgraph(self.input_network, self.redundant_nodes)
+                                   if self.redundant_nodes else None)
+            if len(self.input_network) < 2:
+                self.valid = False
+
+    monkeypatch.setattr(ext, 'Khipu', FakeKhipu)
+    # first khipu keeps (a, b); released: path c-d-e-f and pair g-h (two pieces).
+    # piece c-d-e-f keeps (c, d) and releases e-f, which only the new loop follows.
+    G = nx.Graph([('a', 'b'), ('b', 'c'), ('c', 'd'), ('d', 'e'), ('e', 'f'),
+                  ('b', 'g'), ('g', 'h')])
+    G.remove_edge('b', 'c'); G.remove_edge('b', 'g')
+    G.add_edge('a', 'c'); G.add_edge('a', 'g')      # still one connected network
+    G = ordered_subgraph(G, ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'])
+    khipus = ext.graphs_to_khipu_list([G], None, mz_tolerance_ppm=5)
+    assert [sorted(k.nodes_to_use) for k in khipus] == [['a', 'b'], ['c', 'd'], ['g', 'h'], ['e', 'f']]
+    assert [k.id for k in khipus] == ['kp1_100.0', 'kp2_100.0', 'kp3_100.0', 'kp4_100.0']
