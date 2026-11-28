@@ -18,13 +18,23 @@ def _pyplot():
     return plt
 
 
-def plot_khipugram(df, savepdf='', relabel={}):
+def plot_khipugram(df, savepdf='', relabel={}, only_occupied=True):
     '''Plot the khipu grid as diagram.
     df = KP.get_khipu_intensities()
     The trunk labels are updated here but not in KP instances, because
     we use the search adduct tables to index m/z distances to M+H+,
     and it's easier to keep the names consistent with the input tables.  
+    only_occupied : show only rows and columns with at least one feature (default);
+    False shows the full search grid.
     '''
+    trunk_labels = list(df.columns)
+    _base = trunk_labels[0]
+    trunk_labels = [_base] + [_base+","+x for x in trunk_labels[1:]]
+    if only_occupied:
+        occupied = df.fillna(0) > 0
+        rows, cols = occupied.any(axis=1), occupied.any(axis=0)
+        trunk_labels = [x for x, keep in zip(trunk_labels, cols) if keep]
+        df = df.loc[rows, cols]
     _M, _N = df.shape
     zdata = []
     for ii in range(_M):
@@ -35,9 +45,6 @@ def plot_khipugram(df, savepdf='', relabel={}):
     Y = [d[1] for d in zdata]
     S = [(np.log10(d[2]+1))**2 for d in zdata]
 
-    trunk_labels = list(df.columns)
-    _base = trunk_labels[0]
-    trunk_labels = [_base] + [_base+","+x for x in trunk_labels[1:]]
     if relabel:
         trunk_labels = [relabel.get(x, x) for x in trunk_labels]
 
@@ -47,7 +54,9 @@ def plot_khipugram(df, savepdf='', relabel={}):
         ax.text(jj, -1, trunk_labels[jj], rotation=60)
         ax.plot([jj]*_M, range(_M), marker='o', linestyle='--', markersize=0.1)
 
-    ax.plot([-1, _N+1], [0,0], linestyle='-', linewidth=2, color='k', alpha=0.3)
+    if 'M0' in list(df.index):          # main cord on the M0 row
+        m0 = list(df.index).index('M0')
+        ax.plot([-1, _N+1], [m0, m0], linestyle='-', linewidth=2, color='k', alpha=0.3)
     ax.scatter(X, Y, c='red', s=S, alpha=0.8)
     for ii in range(_M):
         ax.text(_N+1.6, ii, df.index[ii])
@@ -62,13 +71,14 @@ def plot_khipugram(df, savepdf='', relabel={}):
         plt.show()
 
 
-def plot_json_khipu(jkp, figsize=(8,5), savepdf='', relabel={}):
+def plot_json_khipu(jkp, figsize=(8,5), savepdf='', relabel={}, only_occupied=True):
     '''Plot the khipu from JSON dict (an empCpd from khipu results) as diagram.
     The grid order comes from jkp['khipugram'] (khipu >= 3), else it is inferred from
     the features (see khipugram.khipugram_layout).
+    only_occupied : show only rows and columns with at least one feature (default).
     '''
     from .khipugram import khipugram_layout
-    layout = khipugram_layout(jkp)
+    layout = khipugram_layout(jkp, only_occupied=only_occupied)
     isoList, adductList = layout['isotopes'], layout['adducts']
     _M, _N = len(isoList), len(adductList)
     itens = {(pt['y'], pt['x']): pt['intensity'] for pt in layout['points']}
@@ -91,7 +101,9 @@ def plot_json_khipu(jkp, figsize=(8,5), savepdf='', relabel={}):
         ax.text(jj, -1, trunk_labels[jj], rotation=60)
         ax.plot([jj]*_M, range(_M), marker='o', linestyle='--', markersize=0.1)
 
-    ax.plot([-1, _N+1], [0,0], linestyle='-', linewidth=2, color='k', alpha=0.3)
+    if 'M0' in isoList:                 # main cord on the M0 row
+        m0 = isoList.index('M0')
+        ax.plot([-1, _N+1], [m0, m0], linestyle='-', linewidth=2, color='k', alpha=0.3)
     ax.scatter(X, Y, c='red', s=S, alpha=0.8)
     for ii in range(_M):
         ax.text(_N+1.6, ii, isoList[ii])

@@ -646,12 +646,14 @@
    "jkp",
    "figsize",
    "savepdf",
-   "relabel"
+   "relabel",
+   "only_occupied"
   ],
   "khipu.plot.plot_khipugram": [
    "df",
    "savepdf",
-   "relabel"
+   "relabel",
+   "only_occupied"
   ],
   "khipu.utils.compute_multichaged_patterns": [
    "pattern",

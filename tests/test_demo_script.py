@@ -45,10 +45,12 @@ def test_plots(tmp_path, monkeypatch):
     khipu_list, _ = peaklist_to_khipu_list(_local_peaklist())
     KP = max(khipu_list, key=lambda k: len(k.feature_map))
     KP.plot_khipu_diagram(savepdf=str(tmp_path / 'kp.pdf'))
+    KP.plot_khipu_diagram(savepdf=str(tmp_path / 'kp_full.pdf'), only_occupied=False)
     E = export_empCpd_khipu_list([KP])[0]
     plot_json_khipu(E, savepdf=str(tmp_path / 'kp_json.pdf'))
-    assert (tmp_path / 'kp.pdf').stat().st_size > 0
-    assert (tmp_path / 'kp_json.pdf').stat().st_size > 0
+    plot_json_khipu(E, savepdf=str(tmp_path / 'kp_json_full.pdf'), only_occupied=False)
+    for name in ['kp.pdf', 'kp_full.pdf', 'kp_json.pdf', 'kp_json_full.pdf']:
+        assert (tmp_path / name).stat().st_size > 0
 
 
 def test_snap_features_to_grid_by_best_mz():

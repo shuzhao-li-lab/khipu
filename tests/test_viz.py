@@ -45,13 +45,26 @@ def _old_style_empcpd():
 
 def test_layout_uses_exported_axes(ecoli_empcpds):
     for E in ecoli_empcpds:
-        axes, layout = E['khipugram'], khipugram_layout(E)
-        assert layout['isotopes'] == axes['isotopes']
-        assert [a for a in axes['adducts'] if a in layout['adducts']] == layout['adducts']
-        for pt in layout['points']:
-            assert layout['isotopes'][pt['y']] == pt['isotope']
-            assert layout['adducts'][pt['x']] == pt['modification']
-        assert len(layout['points']) + len(layout['undetermined']) == len(E['MS1_pseudo_Spectra'])
+        axes = E['khipugram']
+        full, layout = khipugram_layout(E, only_occupied=False), khipugram_layout(E)
+        assert full['isotopes'] == axes['isotopes']
+        for lay in (full, layout):
+            assert [x for x in axes['isotopes'] if x in lay['isotopes']] == lay['isotopes']
+            assert [a for a in axes['adducts'] if a in lay['adducts']] == lay['adducts']
+            for pt in lay['points']:
+                assert lay['isotopes'][pt['y']] == pt['isotope']
+                assert lay['adducts'][pt['x']] == pt['modification']
+            assert len(lay['points']) + len(lay['undetermined']) == len(E['MS1_pseudo_Spectra'])
+        # default: every row and column has a feature
+        assert {pt['y'] for pt in layout['points']} == set(range(len(layout['isotopes'])))
+        assert {pt['x'] for pt in layout['points']} == set(range(len(layout['adducts'])))
+
+
+def test_compact_layout_is_smaller(ecoli_empcpds):
+    cells = lambda lay: len(lay['isotopes']) * len(lay['adducts'])
+    full = sum(cells(khipugram_layout(E, only_occupied=False)) for E in ecoli_empcpds)
+    compact = sum(cells(khipugram_layout(E)) for E in ecoli_empcpds)
+    assert compact < full / 2
 
 
 def test_layout_shows_extended_search_features(ecoli_empcpds):
@@ -70,13 +83,24 @@ def test_layout_infers_order_for_old_json():
     assert [p['id'] for p in layout['undetermined']] == ['U']
 
 
-def test_layout_hides_empty_extended_columns():
+def test_layout_shows_only_occupied_rows_and_columns():
     E = _old_style_empcpd()
     E['khipugram'] = {'isotopes': ['M0', '13C/12C', '13C/12C*2', '13C/12C*10'],
                       'adducts': ['M+H+', 'Na/H', 'K/H', 'M+H+,H2O', 'M+H+,CO2'], 'charge': 1}
     layout = khipugram_layout(E)
-    assert layout['adducts'] == ['M+H+', 'Na/H', 'K/H', 'M+H+,H2O']    # empty K/H kept, CO2 hidden
-    assert layout['isotopes'] == ['M0', '13C/12C', '13C/12C*2', '13C/12C*10']
+    assert layout['adducts'] == ['M+H+', 'Na/H', 'M+H+,H2O']
+    assert layout['isotopes'] == ['M0', '13C/12C*2', '13C/12C*10']
+    full = khipugram_layout(E, only_occupied=False)
+    assert full['adducts'] == ['M+H+', 'Na/H', 'K/H', 'M+H+,H2O']      # empty extended CO2 hidden
+    assert full['isotopes'] == ['M0', '13C/12C', '13C/12C*2', '13C/12C*10']
+
+
+def test_labels_relative_to_base_when_base_column_hidden():
+    E = {'interim_id': 'kp1', 'neutral_formula_mass': 180.06, 'MS1_pseudo_Spectra': [
+            _feature('A', 203.05, 'M0', 'Na/H', 5e5), _feature('B', 204.05, '13C/12C', 'Na/H', 5e4)],
+         'khipugram': {'isotopes': ['M0', '13C/12C'], 'adducts': ['M+H+', 'Na/H'], 'charge': 1}}
+    layout = khipugram_layout(E)
+    assert layout['adducts'] == ['Na/H'] and layout['labels'] == ['M+Na+']
 
 
 def test_read_khipu_json(tmp_path, ecoli_empcpds):
@@ -151,6 +175,17 @@ def test_khipugram_figure(ecoli_empcpds):
     assert any(isinstance(t, HoverTool) for t in fig.tools)
     assert fig.xaxis[0].major_label_overrides == dict(enumerate(layout['labels']))
     assert fig.yaxis[0].major_label_overrides == dict(enumerate(layout['isotopes']))
+
+
+def test_khipugram_figure_m0_cord(ecoli_empcpds):
+    pytest.importorskip('panel')
+    from khipu.dashboard import khipugram_figure
+    no_m0 = {'interim_id': 'kp1', 'neutral_formula_mass': 180.06, 'MS1_pseudo_Spectra': [
+                _feature('A', 182.07, '13C/12C', 'M+H+', 5e5), _feature('B', 183.08, '13C/12C*2', 'M+H+', 5e4)]}
+    lines = lambda fig: [r for r in fig.renderers if type(r.glyph).__name__ == 'Line']
+    assert lines(khipugram_figure(no_m0)) == []
+    with_m0 = next(E for E in ecoli_empcpds if 'M0' in khipugram_layout(E)['isotopes'])
+    assert len(lines(khipugram_figure(with_m0))) == 1
 
 
 def test_build_dashboard(ecoli_empcpds):

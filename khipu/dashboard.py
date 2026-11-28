@@ -31,10 +31,11 @@ SEARCH_OPTIONS = {'Neutral mass': 'neutral_mass', 'Formula': 'formula', 'Feature
 FEATURE_COLUMNS = ['id', 'mz', 'rtime', 'isotope', 'modification', 'ion_relation', 'intensity']
 
 
-def khipugram_figure(empCpd, width=760, height=None):
+def khipugram_figure(empCpd, width=760, height=None, only_occupied=True):
     '''Interactive (Bokeh) khipugram of one empCpd: adducts as columns, isotopologues as
-    rows (M0 on top), features as circles sized by log intensity, hover for details.'''
-    layout = khipugram_layout(empCpd)
+    rows (M0 on top), features as circles sized by log intensity, hover for details.
+    only_occupied : show only rows and columns with at least one feature (default).'''
+    layout = khipugram_layout(empCpd, only_occupied=only_occupied)
     isotopes, labels, points = layout['isotopes'], layout['labels'], layout['points']
     n_rows, n_cols = max(len(isotopes), 1), max(len(labels), 1)
     height = height or max(260, 70 + 34 * n_rows)
@@ -45,7 +46,9 @@ def khipugram_figure(empCpd, width=760, height=None):
     # strings of the khipu: one dashed line per adduct; the M0 row is the main cord
     p.segment(x0=list(range(n_cols)), y0=[0] * n_cols, x1=list(range(n_cols)),
               y1=[n_rows - 1] * n_cols, line_dash='dashed', line_color='#8a8a8a', line_width=1)
-    p.line([-0.7, n_cols - 0.3], [0, 0], line_color='black', line_alpha=0.3, line_width=3)
+    if 'M0' in isotopes:                    # main cord on the M0 row
+        m0 = isotopes.index('M0')
+        p.line([-0.7, n_cols - 0.3], [m0, m0], line_color='black', line_alpha=0.3, line_width=3)
     grid_x = [x for x in range(n_cols) for _ in range(n_rows)]
     grid_y = [y for _ in range(n_cols) for y in range(n_rows)]
     p.scatter(grid_x, grid_y, size=3, color='#b0b0b0', alpha=0.6)

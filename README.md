@@ -74,6 +74,8 @@ The dashboard steps through all khipus (play, step, or go to a number), and sear
 by neutral mass, by formula (annotated formula, or neutral mass within ppm of the formula's
 mass) or by the m/z of a member feature. The khipugram is interactive: hover over a feature
 for its ID, m/z, retention time and intensity; zoom and pan. `--port` sets the port.
+Khipugrams show only the rows (isotopologues) and columns (adducts) that have features;
+in the library, `only_occupied=False` draws the full search grid.
 
 The JSON records the grid of each khipu (`khipugram`: isotope rows and adduct columns),
 used to draw khipugrams; for JSON from khipu 2 the grid is inferred from the features.

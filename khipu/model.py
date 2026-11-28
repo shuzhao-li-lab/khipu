@@ -781,11 +781,12 @@ class Khipu:
         '''
         print(self.khipu_grid.T)
         
-    def plot_khipu_diagram(self, savepdf=''):
+    def plot_khipu_diagram(self, savepdf='', only_occupied=True):
         '''Plot the khipu grid as diagram.
-        Use MatPlotLib as default engine.
+        Use MatPlotLib as default engine (optional: pip install "khipu-metabolomics[plot]").
+        only_occupied : show only rows and columns with at least one feature (default).
         '''
-        plot_khipugram(self.get_khipu_intensities(), savepdf)
+        plot_khipugram(self.get_khipu_intensities(), savepdf, only_occupied=only_occupied)
 
     def plot_khipu_diagram_rotated(self):
         pass

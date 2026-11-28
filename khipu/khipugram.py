@@ -86,8 +86,11 @@ def adduct_label(adduct, base):
     return relabel_dict.get(label, label)
 
 
-def khipugram_layout(empCpd):
+def khipugram_layout(empCpd, only_occupied=True):
     '''Grid layout of one empirical compound (khipu) for a khipugram.
+
+    only_occupied : show only rows (isotopologues) and columns (adducts) that have at least
+    one feature (default); False keeps the full search grid of the khipu.
 
     Returns
     -------
@@ -99,8 +102,10 @@ def khipugram_layout(empCpd):
         y (row index), id, mz, rtime, intensity, isotope, modification, ion_relation;
         undetermined: features not on the grid (ion_relation 'undetermined').
 
-    Extended-search columns without features in the JSON are left out: khipu < 3 did not
-    export features found by the extended search, while its grid had columns for them.
+    Column labels are relative to the base ion of the full grid (e.g. 'M+Na+'), also when
+    that column is not shown. With only_occupied=False, extended-search columns without
+    features are still left out: khipu < 3 did not export features found by the extended
+    search, while its grid had columns for them.
     '''
     features = [p for p in empCpd.get('MS1_pseudo_Spectra', [])
                 if 'isotope' in p and 'modification' in p]
@@ -117,9 +122,14 @@ def khipugram_layout(empCpd):
     else:
         isotopes, adducts = _infer_axes(features)
 
-    used = {p['modification'] for p in features}
-    adducts = [a for a in adducts if a in used or not _is_extended(a)]
     base = adducts[0] if adducts else ''
+    used_adducts = {p['modification'] for p in features}
+    if only_occupied:
+        used_isotopes = {p['isotope'] for p in features}
+        isotopes = [x for x in isotopes if x in used_isotopes]
+        adducts = [a for a in adducts if a in used_adducts]
+    else:
+        adducts = [a for a in adducts if a in used_adducts or not _is_extended(a)]
     points = []
     for p in features:
         points.append({
