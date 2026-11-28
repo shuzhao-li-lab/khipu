@@ -33,10 +33,21 @@ Run from source code:
 
     python3 -m khipu.main -i testdata/ecoli_pos.tsv -o this_test
 
-Run test:
+Run the demo script:
 
     python3 -m khipu.test
     (This downloads and uses test data from GitHub.)
+
+Run the test suite (from the repository root, offline):
+
+    pip install -e . pytest
+    pytest
+
+The regression tests compare results on `testdata/` against snapshots in `tests/snapshots/`.
+If a change is meant to alter results, regenerate the snapshots and review the change:
+
+    python tests/regression_cases.py --update
+    python tests/test_api_surface.py --update      # only for intentional API changes
 
 Best used as a library for software development or in a Jupyter Notebook for data analysis. 
 

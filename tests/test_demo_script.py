@@ -1,0 +1,59 @@
+'''
+Smoke tests: the `python -m khipu.test` demo (offline), diagnostics, and plotting.
+'''
+import os
+
+import matplotlib
+matplotlib.use('Agg')
+
+import pytest
+
+import khipu.test as demo
+from khipu.extended import khipu_diagnosis, peaklist_to_khipu_list, export_empCpd_khipu_list
+from khipu.plot import plot_json_khipu
+from khipu.utils import read_features_from_text
+
+from conftest import TESTDATA
+
+ECOLI = os.path.join(TESTDATA, 'ecoli_pos.tsv')
+
+
+def _local_peaklist(url=None):
+    with open(ECOLI) as f:
+        return read_features_from_text(f.read(), intensity_cols=(3, 9))
+
+
+@pytest.fixture
+def offline_demo(monkeypatch, tmp_path):
+    monkeypatch.setattr(demo, 'get_peaklist_from_url', _local_peaklist)
+    monkeypatch.chdir(tmp_path)     # demo writes JSON files and khipu.log to cwd
+    return tmp_path
+
+
+def test_demo_test1(offline_demo):
+    demo.test1()
+    assert (offline_demo / 'khipu_test_empricalCompounds.json').exists()
+
+
+def test_demo_test2(offline_demo):
+    demo.test2()
+    assert (offline_demo / 'khipu_test2.json').exists()
+
+
+def test_plots(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    khipu_list, _ = peaklist_to_khipu_list(_local_peaklist())
+    KP = max(khipu_list, key=lambda k: len(k.feature_map))
+    KP.plot_khipu_diagram(savepdf=str(tmp_path / 'kp.pdf'))
+    E = export_empCpd_khipu_list([KP])[0]
+    plot_json_khipu(E, savepdf=str(tmp_path / 'kp_json.pdf'))
+    assert (tmp_path / 'kp.pdf').stat().st_size > 0
+    assert (tmp_path / 'kp_json.pdf').stat().st_size > 0
+
+
+@pytest.mark.xfail(strict=True, raises=AttributeError,
+                   reason='known bug: np.str was removed in NumPy 1.24')
+def test_snap_features_to_grid_by_best_mz():
+    KP = khipu_diagnosis(None)
+    KP.isotope_index, KP.adduct_index, KP.sorted_mz_peak_ids = ['M0'], ['M+H+'], [(100.0, 'F1')]
+    KP.snap_features_to_grid_by_best_mz([[100.0]])
