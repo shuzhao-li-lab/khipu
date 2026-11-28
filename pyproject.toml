@@ -56,6 +56,7 @@ Homepage = "https://github.com/shuzhao-li-lab/khipu"
 Documentation = "https://khipu.readthedocs.io"
 Source = "https://github.com/shuzhao-li-lab/khipu"
 Issues = "https://github.com/shuzhao-li-lab/khipu/issues"
+Changelog = "https://github.com/shuzhao-li-lab/khipu/blob/main/CHANGELOG.md"
 
 [tool.setuptools]
 packages = ["khipu"]
