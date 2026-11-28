@@ -5,10 +5,10 @@ Each case runs the public entry points used by downstream packages
 (asari, JMS, the khipu web server, the CLI) on the bundled test data,
 and returns a JSON-serializable record of the results.
 
-khipu output currently depends on Python's string hash seed
-(networkx subgraphs built from node subsets iterate in set order),
-so cases must be run with PYTHONHASHSEED=0. The tests do this by running
-this file in a subprocess.
+Each case runs in a fresh interpreter with an explicit PYTHONHASHSEED.
+khipu output must not depend on the hash seed (before version 3 it did,
+via networkx subgraphs iterating node subsets in set order); the tests
+check this by running the cases under several seeds.
 
 Usage:
     PYTHONHASHSEED=0 python tests/regression_cases.py <case_name> <out.json>
@@ -170,17 +170,18 @@ def snapshot_path(name):
     return os.path.join(SNAPSHOT_DIR, name + '.json.gz')
 
 
-def _env():
-    '''Fixed hash seed; import khipu from this source tree.'''
+def _env(seed=None):
+    '''Explicit hash seed (default: inherit, else HASHSEED); import khipu from this source tree.'''
+    seed = seed or os.environ.get('PYTHONHASHSEED') or HASHSEED
     path = os.pathsep.join(x for x in [REPO, os.environ.get('PYTHONPATH')] if x)
-    return {**os.environ, 'PYTHONHASHSEED': HASHSEED, 'PYTHONPATH': path}
+    return {**os.environ, 'PYTHONHASHSEED': str(seed), 'PYTHONPATH': path}
 
 
-def run_case_subprocess(name, out_path):
+def run_case_subprocess(name, out_path, seed=HASHSEED):
     '''Run one case in a fresh interpreter, in a temp dir (khipu writes khipu.log to cwd).'''
     with tempfile.TemporaryDirectory() as cwd:
         subprocess.run([sys.executable, os.path.abspath(__file__), name, out_path],
-                       check=True, capture_output=True, cwd=cwd, env=_env())
+                       check=True, capture_output=True, cwd=cwd, env=_env(seed))
     with open(out_path) as f:
         return json.load(f)
 
@@ -192,12 +193,14 @@ def _main(argv):
         with tempfile.TemporaryDirectory() as tmp:
             for name in names:
                 result = run_case_subprocess(name, os.path.join(tmp, name + '.json'))
-                with gzip.open(snapshot_path(name), 'wt', encoding='utf-8') as f:
-                    json.dump(result, f, sort_keys=True, separators=(',', ':'))
+                data = json.dumps(result, sort_keys=True, separators=(',', ':')).encode()
+                with open(snapshot_path(name), 'wb') as raw, \
+                        gzip.GzipFile(fileobj=raw, mode='wb', mtime=0) as f:   # reproducible bytes
+                    f.write(data)
                 print('updated', snapshot_path(name))
         return
-    if os.environ.get('PYTHONHASHSEED') != HASHSEED:
-        sys.exit('Run with PYTHONHASHSEED=%s' % HASHSEED)
+    if not os.environ.get('PYTHONHASHSEED'):
+        sys.exit('Run with an explicit PYTHONHASHSEED, e.g. PYTHONHASHSEED=%s' % HASHSEED)
     name, out_path = argv
     with contextlib.redirect_stdout(io.StringIO()):
         result = CASES[name]()

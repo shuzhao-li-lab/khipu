@@ -59,3 +59,13 @@ def test_matches_snapshot(name, tmp_path):
         expected = json.load(f)
     actual = run_case_subprocess(name, str(tmp_path / 'out.json'))
     assert_same(expected, actual)
+
+
+@pytest.mark.parametrize('seed', ['1', '4242'])
+@pytest.mark.parametrize('name', list(CASES))
+def test_independent_of_hash_seed(name, seed, tmp_path):
+    '''Same results under any PYTHONHASHSEED (khipu < 3 varied between runs).'''
+    with gzip.open(snapshot_path(name), 'rt', encoding='utf-8') as f:
+        expected = json.load(f)
+    actual = run_case_subprocess(name, str(tmp_path / 'out.json'), seed=seed)
+    assert_same(expected, actual)

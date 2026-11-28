@@ -37,7 +37,7 @@ for search_pattern in [*adduct_search_patterns, *adduct_search_patterns_neg]:
     else:
         l_fdict = {}
     net_fdict = {}
-    for key in set(list(g_fdict.keys()) + list(l_fdict.keys())):
+    for key in dict.fromkeys([*g_fdict, *l_fdict]):     # ordered union of keys
         net_fdict[key] = g_fdict.get(key, 0) - l_fdict.get(key, 0)
     ADDUCT_TO_FORMULA_DELTAS[search_pattern[1]] = (g_fdict, l_fdict, net_fdict)
 ADDUCT_TO_FORMULA_DELTAS["M+H+"] = ({"H": 1}, {}, {"H": 1})
@@ -185,6 +185,41 @@ def make_peak_dict(peak_list):
         p['id'] = p[k]
         peak_dict[p[k]] = p
     return peak_dict
+
+def ordered_subgraph(G, nodes, node_position=None):
+    '''Return a new graph induced by `nodes`, with nodes and edges in the order of G.
+
+    networkx `G.subgraph(nodes)` iterates a small node subset in Python set order,
+    which depends on the string hash seed (PYTHONHASHSEED) and made khipu results
+    vary between runs. This keeps the order of G, as networkx does for large subsets.
+
+    Parameters
+    ----------
+    G : networkx graph.
+    nodes : iterable of nodes in G.
+    node_position : optional dict {node: index in G}, to avoid rescanning G
+        when called repeatedly (e.g. for every connected component).
+    '''
+    keep = set(nodes)
+    if node_position is None:
+        ordered = [n for n in G if n in keep]
+    else:
+        ordered = sorted(keep, key=node_position.__getitem__)
+    H = G.__class__()
+    H.graph.update(G.graph)
+    H.add_nodes_from((n, G.nodes[n]) for n in ordered)
+    seen = set()
+    for u in ordered:
+        for v, d in G.adj[u].items():
+            if v in keep and v not in seen:
+                H.add_edge(u, v, **d)
+        seen.add(u)
+    return H
+
+def connected_subgraphs(G):
+    '''Connected components of G as separate graphs, in deterministic order.'''
+    node_position = {n: i for i, n in enumerate(G)}
+    return [ordered_subgraph(G, c, node_position) for c in nx.connected_components(G)]
 
 def rt_matched_by_tolerance(P1, P2, rt_tolerance):
     return abs(P2['rtime']-P1['rtime']) < rt_tolerance
@@ -417,7 +452,7 @@ def peaks_to_networks(peak_list,
 
     G = nx.Graph()
     G.add_edges_from( edges )
-    subnetworks = [G.subgraph(c).copy() for c in nx.connected_components(G)]
+    subnetworks = connected_subgraphs(G)
 
     return subnetworks, peak_dict, edge_dict
 

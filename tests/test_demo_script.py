@@ -51,9 +51,13 @@ def test_plots(tmp_path, monkeypatch):
     assert (tmp_path / 'kp_json.pdf').stat().st_size > 0
 
 
-@pytest.mark.xfail(strict=True, raises=AttributeError,
-                   reason='known bug: np.str was removed in NumPy 1.24')
 def test_snap_features_to_grid_by_best_mz():
+    '''Fixed in v3: used np.str, removed in NumPy 1.24.'''
     KP = khipu_diagnosis(None)
-    KP.isotope_index, KP.adduct_index, KP.sorted_mz_peak_ids = ['M0'], ['M+H+'], [(100.0, 'F1')]
-    KP.snap_features_to_grid_by_best_mz([[100.0]])
+    KP.isotope_index, KP.adduct_index = ['M0', '13C/12C'], ['M+H+', 'Na/H']
+    KP.sorted_mz_peak_ids = [(100.0, 'F1'), (101.0034, 'F2'), (122.0, 'F3')]
+    grid = KP.snap_features_to_grid_by_best_mz([[100.0, 101.003355], [122.0, 123.003355]])
+    assert grid.loc['M0', 'M+H+'] == 'F1'
+    assert grid.loc['13C/12C', 'M+H+'] == 'F2'
+    assert grid.loc['M0', 'Na/H'] == 'F3'
+    assert grid.loc['13C/12C', 'Na/H'] == ''

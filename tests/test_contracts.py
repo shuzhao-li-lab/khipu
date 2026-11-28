@@ -136,6 +136,23 @@ def test_peaks_to_networks_edges():
     assert edge_dict['F1_F3']['tag'] == 'Na/H'
 
 
+def test_ordered_subgraph_keeps_parent_order():
+    import networkx as nx
+    from khipu.utils import connected_subgraphs, ordered_subgraph
+    G = nx.Graph()
+    G.add_edges_from([('F%d' % i, 'F%d' % (i + 1), {'tag': i}) for i in range(30)])
+    G.add_edge('X2', 'X1', tag='x')
+    H = ordered_subgraph(G, {'F9', 'F3', 'F4', 'F5'})
+    assert list(H.nodes()) == ['F3', 'F4', 'F5', 'F9']
+    assert list(H.edges(data=True)) == [('F3', 'F4', {'tag': 3}), ('F4', 'F5', {'tag': 4})]
+    assert [list(g.nodes()) for g in connected_subgraphs(G)][1] == ['X2', 'X1']
+
+
+def test_nodes_to_use_is_ordered_list():
+    khipu_list, _ = _run(toy_peaks())
+    assert khipu_list[0].nodes_to_use == ['F1', 'F2', 'F3', 'F4']
+
+
 def test_make_peak_dict_accepts_id_number():
     d = make_peak_dict([{'id_number': 'X1', 'mz': 1.0}])
     assert d['X1']['id'] == 'X1'

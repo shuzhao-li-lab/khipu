@@ -367,7 +367,7 @@ class Khipu:
 
         else:
             self.clean(WeavorInstance, mz_tolerance_ppm)
-            self.clean_network = self.input_network.subgraph(self.nodes_to_use)
+            self.clean_network = ordered_subgraph(self.input_network, self.nodes_to_use)
             
             isotopic_edges, adduct_edges = [], []
             for e in self.clean_network.edges(data=True):
@@ -414,8 +414,8 @@ class Khipu:
         _used_nodes = set(self.feature_map.keys())
         self.redundant_nodes += [n for n in self.nodes_to_use if n not in _used_nodes]
         if self.redundant_nodes:
-            self.pruned_network = self.input_network.subgraph(self.redundant_nodes)
-        self.nodes_to_use = _used_nodes
+            self.pruned_network = ordered_subgraph(self.input_network, self.redundant_nodes)
+        self.nodes_to_use = [n for n in self.nodes_to_use if n in _used_nodes]
 
     def clean(self, WeavorInstance, mz_tolerance_ppm):
         '''Clean up the input subnetwork, only using unique features to build a khipu frame.
@@ -468,7 +468,7 @@ class Khipu:
         _N = len(use_nodes)
         use_nodes = sorted(use_nodes, reverse=True)[:self._size_limit_]
         print("Downsized input network with %d features, highest peak at %s " %(_N, use_nodes[0][1]))
-        new_network = self.input_network.subgraph([x[1] for x in use_nodes])
+        new_network = ordered_subgraph(self.input_network, [x[1] for x in use_nodes])
         return new_network
 
     def get_feature_dict(self, peak_dict, mz_tolerance_ppm, has_parent_masstrack):
@@ -525,7 +525,7 @@ class Khipu:
             Not checking if abstracted_adduct_edges are fully connected.
         '''
         G = nx.Graph(isotopic_edges)
-        subnetworks = [G.subgraph(c).copy() for c in nx.connected_components(G)]
+        subnetworks = connected_subgraphs(G)
         _dict_branch, branch_dict = {}, {}
         _ii = 0
         for g in subnetworks:
@@ -593,7 +593,7 @@ class Khipu:
                     _new_anno_dict[e1] = (_iso, _ad + ',' + relation)
                     self.feature_dict[e1] = best_match_peak
 
-        _new_adduct_index = list(set([x[1] for x in _new_anno_dict.values()]))
+        _new_adduct_index = list(dict.fromkeys(x[1] for x in _new_anno_dict.values()))
         _new_df = pd.DataFrame( np.empty((self.khipu_grid.shape[0], len(_new_adduct_index)), 
                             dtype=str),
                             index=self.khipu_grid.index,

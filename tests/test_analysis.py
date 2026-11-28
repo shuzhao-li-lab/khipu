@@ -56,11 +56,19 @@ def test_get_isotope_data_from_file(isotope_csv):
     assert [float(m) for m in d['C']['mass']] == [12.0, 13.00335483507]
 
 
-@pytest.mark.xfail(strict=True, raises=KeyError,
-                   reason='known bug: default path parses ISOTOPE_RAW_DATA[0] (a single character)')
-def test_get_isotope_data_default():
+def test_get_isotope_data_default(isotope_csv):
+    '''Built-in table (fixed in v3: it used to parse ISOTOPE_RAW_DATA[0], a single character).'''
     d = get_isotope_data()
     assert d['C']['abundance'] == [0.9893, 0.0107]
+    assert d == get_isotope_data(isotope_csv)
+
+
+def test_correct_natural_abundance_default_isotope_data(isotope_csv):
+    k1 = correct_natural_abundance_khipu(labeled_khipu(), ['u1'], ['l1'], '13C', 0.99,
+                                         140000, 200, 'orbitrap', None, True)
+    k2 = correct_natural_abundance_khipu(labeled_khipu(), ['u1'], ['l1'], '13C', 0.99,
+                                         140000, 200, 'orbitrap', isotope_csv, True)
+    assert k1['isocor_results'] == k2['isocor_results']
 
 
 def test_correct_natural_abundance_khipu(isotope_csv):

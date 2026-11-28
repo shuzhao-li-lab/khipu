@@ -122,7 +122,7 @@ class khipu_diagnosis(Khipu):
         as expected_grid_mz_values can also be shifted by measurement error in root m/z.
         '''
         expected = np.array(expected_grid_mz_values).T
-        khipu_grid = pd.DataFrame( np.empty(expected.shape, dtype=np.str),
+        khipu_grid = pd.DataFrame( np.empty(expected.shape, dtype=str),
                             index=self.isotope_index,
                             columns=self.adduct_index,
                             dtype=str)
@@ -265,8 +265,7 @@ def graphs_to_khipu_list(subnetworks, WeavorInstance, mz_tolerance_ppm, id_start
             khipu_list.append(KP)
             while KP.redundant_nodes and KP.pruned_network and KP.pruned_network.edges():
                 # make sure pruned_network is connected
-                more_subnets = [KP.pruned_network.subgraph(c).copy() 
-                                        for c in nx.connected_components(KP.pruned_network)]
+                more_subnets = connected_subgraphs(KP.pruned_network)
                 for _G in more_subnets:
                     KP = Khipu(_G)
                     KP.build_khipu(WeavorInstance, mz_tolerance_ppm)
