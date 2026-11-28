@@ -132,3 +132,70 @@ def test_functions_without_isocor(tmp_path, monkeypatch):
         {'id': 'glc', 'name': 'glucose', 'neutral_mono_mass': 180.06339}]}))
     assert measure_overlap_with_GEM([labeled_khipu()], str(gem))[0]['in_GEM'] is True
 
+
+
+# ---- khipu 3.0.1 fixes in natural abundance correction ---------------------------------
+
+def _corrected(k):
+    return {r['isotope']: r['nac_intensities']['l1'] for r in k['isocor_results']['C6H12O6_M+H+']}
+
+
+@requires_isocor
+def test_correction_skips_extended_search_features(isotope_csv):
+    '''Extended-search features (e.g. 'M+H+,H2O', exported since khipu 3) used to raise KeyError.'''
+    k = labeled_khipu()
+    k['MS1_pseudo_Spectra'].append({'id': 'X1', 'mz': 163.06, 'rtime': 100.0, 'isotope': 'M0',
+                                    'modification': 'M+H+,H2O', 'ion_relation': 'M0,M+H+,H2O',
+                                    'u1': 1e5, 'l1': 1e5})
+    out = correct_natural_abundance_khipu(k, ['u1'], ['l1'], '13C', 0.99, 140000, 200,
+                                          'orbitrap', isotope_csv, True)
+    base = correct_natural_abundance_khipu(labeled_khipu(), ['u1'], ['l1'], '13C', 0.99, 140000,
+                                           200, 'orbitrap', isotope_csv, True)
+    assert set(out['isocor_results']) == {'C6H12O6_M+H+'}
+    assert _corrected(out) == pytest.approx(_corrected(base))
+
+
+@requires_isocor
+def test_correction_ignores_other_isotopes(isotope_csv):
+    '''A 37Cl/35Cl isotopologue was counted as 13C M1 and replaced it.'''
+    k = labeled_khipu()
+    k['MS1_pseudo_Spectra'].append({'id': 'Cl1', 'mz': 183.07, 'rtime': 100.0, 'isotope': '37Cl/35Cl',
+                                    'modification': 'M+H+', 'ion_relation': '37Cl/35Cl,M+H+',
+                                    'u1': 9e9, 'l1': 9e9})
+    out = correct_natural_abundance_khipu(k, ['u1'], ['l1'], '13C', 0.99, 140000, 200,
+                                          'orbitrap', isotope_csv, True)
+    base = correct_natural_abundance_khipu(labeled_khipu(), ['u1'], ['l1'], '13C', 0.99, 140000,
+                                           200, 'orbitrap', isotope_csv, True)
+    assert _corrected(out) == pytest.approx(_corrected(base))
+
+
+@pytest.mark.parametrize('khipugram,suffix,expected', [
+    (None, '', 1),
+    (None, ', 2x charged', 2),
+    ({'charge': 3}, ', 3x charged', 3),
+])
+def test_correction_uses_khipu_charge(monkeypatch, khipugram, suffix, expected):
+    '''khipu < 3.0.1 always used charge 1 (it tested '2x' as a key of the feature dict).'''
+    import khipu.analysis as A
+    seen = []
+
+    class FakeCorrector:
+        def correct(self, values):
+            return list(values), None, None, None
+
+    def fake_build(formula, tracer, purity, resolution, mz_res, code, charge, **kw):
+        seen.append(charge)
+        return FakeCorrector()
+
+    monkeypatch.setattr(A, '__build_isocor_corrector', fake_build)
+    k = labeled_khipu()
+    for p in k['MS1_pseudo_Spectra']:
+        p['modification'] += suffix
+        p['isotope'] += suffix
+    if khipugram:
+        k['khipugram'] = khipugram
+    out = A.correct_natural_abundance_khipu(k, ['u1'], ['l1'], '13C', 0.99, 140000, 200,
+                                            'orbitrap', None, True)
+    assert seen and set(seen) == {expected}
+    isotopes = [r['isotope'] for r in out['isocor_results']['C6H12O6_M+H+']]
+    assert isotopes[0] == 'M0' + (f', {expected}x charged' if expected > 1 else '')

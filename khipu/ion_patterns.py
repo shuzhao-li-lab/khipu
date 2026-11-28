@@ -156,3 +156,14 @@ def count_13C(isotope_name):
     if m is None:
         return None
     return int(m.group(1)) if m.group(1) else 1
+
+
+def is_extended_modification(modification):
+    '''True for a modification added by the extended search, e.g. 'M+H+,H2O', 'Na/H,-CO2' or
+    'M+H+, 2x charged,H2O, 2x charged'; False for the main adducts, e.g. 'M+H+', 'Na/H' or
+    'Na/H, 2x charged'. Since khipu 3, features found by the extended search are exported and
+    one such feature can belong to several empirical compounds; the main (core) features of a
+    khipu belong to one empirical compound only.
+    '''
+    return any('charged' not in part for part in str(modification).split(',')[1:])
+

@@ -11,8 +11,14 @@ import json
 
 from mass2chem.formula import parse_chemformula_dict, dict_to_hill_formula
 from intervaltree import IntervalTree
+import logging
+import re
+
+from .ion_patterns import is_extended_modification
 from .utils import ADDUCT_TO_FORMULA_DELTAS
 from .isotopes import get_isotope_data
+
+logger = logging.getLogger(__name__)
 
 TRACER_ELEMENT_MAP = {
     "13C": "C",
@@ -28,6 +34,36 @@ TRACER_ABUNDANCE_VECTORS = {
     "13C": [0, 100],
     "15N": [0, 100],
 }
+
+
+def _khipu_charge(khipu):
+    '''Charge of an empCpd: 'khipugram' charge (khipu >= 3), else from modifications
+    such as 'M+H+, 2x charged'; 1 if not given.'''
+    charge = (khipu.get('khipugram') or {}).get('charge')
+    if charge:
+        return int(charge)
+    for peak in khipu.get('MS1_pseudo_Spectra', []):
+        m = re.search(r'(\d+)x charged', str(peak.get('modification', '')))
+        if m:
+            return int(m.group(1))
+    return 1
+
+
+def _tracer_count(isotope, tracer):
+    '''Number of tracer atoms of an isotopologue name: 'M0' -> 0, '13C/12C' -> 1,
+    '13C/12C*3, 2x charged' -> 3; None for other isotopes (e.g. 37Cl/35Cl with tracer 13C).'''
+    name = str(isotope).split(',')[0].strip()
+    if name == 'M0':
+        return 0
+    base = TRACER_ISOTOPOLOGUE_MAP[tracer]
+    if name == base:
+        return 1
+    if name.startswith(base + '*'):
+        try:
+            return int(name[len(base) + 1:])
+        except ValueError:
+            return None
+    return None
 
 
 def detect_labelling(khipu_list, 
@@ -251,12 +287,8 @@ def correct_natural_abundance_khipu(khipu,
     if "isocor_results" not in khipu:
         khipu["isocor_results"] = {}
 
-    if '3x' in khipu["MS1_pseudo_Spectra"][0]:
-        charge = 3
-    elif '2x' in khipu["MS1_pseudo_Spectra"][0]:
-        charge = 2
-    else:
-        charge = 1
+    # khipu < 3.0.1 tested '3x' / '2x' as keys of the first feature dict, always False (charge 1)
+    charge = _khipu_charge(khipu)
 
     if "list_matches" in khipu and khipu["list_matches"]: 
         # yuanye, will need to update for your annotation format TODO
@@ -265,21 +297,31 @@ def correct_natural_abundance_khipu(khipu,
             return khipu
         abundance_vectors = {}
         peak_lookup = {x['id']: x for x in khipu["MS1_pseudo_Spectra"]}
+        skipped = []
         for peak in khipu["MS1_pseudo_Spectra"]:
-            adduct = peak["modification"]
-            # "M+H+, 3x charged". now it seems in one khipu all features have the same charge. Will change later
+            adduct = peak.get("modification", "")
+            # features from the extended search (khipu >= 3, e.g. 'M+H+,H2O') and adducts without
+            # a known formula delta are not corrected
+            if is_extended_modification(adduct):
+                skipped.append(peak.get("id"))
+                continue
+            # "M+H+, 3x charged": all features of a khipu have the same charge
             if 'charged' in adduct:
-                adduct = adduct.split(',')[0]
+                adduct = adduct.split(',')[0].strip()
+            if adduct not in ADDUCT_TO_FORMULA_DELTAS:
+                skipped.append(peak.get("id"))
+                continue
+            # isotopologues of the tracer only (e.g. not 37Cl/35Cl when the tracer is 13C)
+            count = _tracer_count(peak.get("isotope", ""), tracer)
+            if count is None:
+                skipped.append(peak.get("id"))
+                continue
             if adduct not in abundance_vectors:
                 abundance_vectors[adduct] = {}
-            isotope = peak["isotope"]
-            if "M0" in isotope:
-                count = 0
-            elif "*" not in isotope:
-                count = 1
-            else:
-                count = int(isotope.split(",")[0].rstrip().split("*")[-1])
-            abundance_vectors[adduct][int(count)] = peak["id"]
+            abundance_vectors[adduct][count] = peak["id"]
+        if skipped:
+            logger.info("Natural abundance correction of %s skips features %s",
+                        khipu.get('interim_id', ''), skipped)
         for formula in formulas:
             for adduct, peaks_for_adduct in abundance_vectors.items():
                 khipu['isocor_results'][formula + "_" + adduct] = {}
