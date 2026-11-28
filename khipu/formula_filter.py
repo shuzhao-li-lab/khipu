@@ -17,7 +17,7 @@ from mass2chem.search import find_best_match_centurion_indexed_list
 from khipu.epdsConstructor import epdsConstructor
 from khipu.utils import adduct_search_patterns, isotope_search_patterns, extended_adducts
 from khipu.plot import plot_json_khipu
-from khipu.tree_formulas import tree_hmdb4, tree_pubchemlite
+# from khipu.tree_formulas import tree_hmdb4, tree_pubchemlite
 
 
 def get_khipu_dict(features, mode='pos'):
