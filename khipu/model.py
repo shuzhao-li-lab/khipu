@@ -20,7 +20,8 @@ from scipy.optimize import curve_fit
 from .utils import *  # noqa: F401,F403
 from .plot import plot_khipugram
 from .utils import (assign_masstrack_ids_in_khipu, connected_subgraphs, make_edge_tag,
-                    make_expected_adduct_index, ordered_subgraph, realign_isotopes)
+                    make_expected_adduct_index, ordered_subgraph, realign_isotopes,
+                    select_features_by_rtime_variation, _rtime_variance)
 
 logger = logging.getLogger(__name__)
 
@@ -239,7 +240,7 @@ class Weavor:
             The root should be inferred from best overall pattern match.
             A pseudo-root is not necessarily M0, which may not be detected in perfect labeling experiments.
 
-            Enforce unique node per grid, by best rtime with future option of a fitness function (Khipu.clean()). 
+            Enforce unique node per m/z, by smallest rtime variation with future option of a fitness function (Khipu.clean()). 
             Extra nodes go to a new khipu.
         '''
         mz_features = [(self.peak_dict[f]['mz'], f) for f in nodes_to_use]
@@ -377,6 +378,9 @@ class Khipu:
         else:
             self.clean(WeavorInstance, mz_tolerance_ppm)
             self.clean_network = ordered_subgraph(self.input_network, self.nodes_to_use)
+            if len(self.nodes_to_use) < 2:
+                self.dismiss("single feature left after clean")
+                return
             
             isotopic_edges, adduct_edges = [], []
             for e in self.clean_network.edges(data=True):
@@ -409,6 +413,20 @@ class Khipu:
             
         if self.feature_map:
             self.get_pruned_network()
+            if len(self.feature_map) < 2:
+                self.valid = False
+                logger.info("Dismissed khipu with a single feature on the grid: %s",
+                            list(self.feature_map))
+
+    def dismiss(self, reason):
+        '''Mark this khipu invalid (it is not exported). Redundant features are still
+        released as pruned_network, so they can form new khipus; the remaining feature(s)
+        are left unassigned, available to later searches.
+        '''
+        self.valid = False
+        logger.info("Dismissed khipu (%s): %s", reason, self.nodes_to_use)
+        if self.redundant_nodes:
+            self.pruned_network = ordered_subgraph(self.input_network, self.redundant_nodes)
 
 
     def get_pruned_network(self):
@@ -429,6 +447,18 @@ class Khipu:
     def clean(self, WeavorInstance, mz_tolerance_ppm):
         '''Clean up the input subnetwork, only using unique features to build a khipu frame.
         Redundant features are kept aside. The leftover features will be sent off to build new khipus.
+
+        A khipu should not contain multiple features of the same m/z (parent_masstrack_id).
+        Among all graphs formed by choosing one feature per m/z, the one of smallest
+        variation in retention time across its member features is kept
+        (see utils.select_features_by_rtime_variation); the other features are released
+        as redundant_nodes. Before v3, each m/z picked the feature closest to the median
+        rtime of the input network independently.
+
+        Releasing a feature can disconnect the selected graph. Only its largest connected
+        piece is kept (ties: smaller rtime variance, then graph order); features in other
+        pieces are released as redundant_nodes too. If a single feature is left,
+        build_khipu() dismisses the khipu.
 
         Updates
         -------
@@ -452,20 +482,31 @@ class Khipu:
                                                                    mz_tolerance_ppm,
                                                                    WeavorInstance.parent_masstrack
                                                                    )
-        self.median_rtime = np.median([self.feature_dict[n]['rtime'] for n in self.input_network])
-        for k,v in self.mzstr_dict.items():
-            # v as list of node IDs
-            if len(v) == 1:
-                self.nodes_to_use.append(v[0])
-            else:
-                sorted_by_rtime_match = sorted(
-                    [(abs(self.feature_dict[n]['rtime'] - self.median_rtime), n) for n in v]
-                )
-                self.nodes_to_use.append(sorted_by_rtime_match[0][1])
-                self.redundant_nodes += [n[1] for n in sorted_by_rtime_match[1:]]
+        
+        groups = list(self.mzstr_dict.values())          # node IDs per parent_masstrack_id
+        rtimes = {n: self.feature_dict[n]['rtime'] for g in groups for n in g}
+        selected = select_features_by_rtime_variation(groups, rtimes)
+        for g, chosen in zip(groups, selected):
+            self.nodes_to_use.append(chosen)
+            self.redundant_nodes += [n for n in g if n != chosen]
+
+        # keep the largest connected piece of the selected graph; release the rest
+        pieces = connected_subgraphs(ordered_subgraph(self.input_network, self.nodes_to_use))
+        if len(pieces) > 1:
+            def _piece_rank(indexed_piece):
+                i, g = indexed_piece
+                variance = _rtime_variance([self.feature_dict[n]['rtime'] for n in g])
+                return (-g.number_of_nodes(), variance, i)
+            _, kept = min(enumerate(pieces), key=_piece_rank)
+            released = [n for n in self.nodes_to_use if n not in kept]
+            logger.info("Disconnected after selecting one feature per m/z; kept %s, released %s",
+                        list(kept.nodes()), released)
+            self.redundant_nodes += released
+            self.nodes_to_use = [n for n in self.nodes_to_use if n in kept]
 
         self.sorted_mz_peak_ids = self.sort_nodes_by_mz()
         self.root = self.sorted_mz_peak_ids[0][1]
+        self.median_rtime = np.median([self.feature_dict[n]['rtime'] for n in self.nodes_to_use])
 
     def down_size(self):
         '''If input_network is too big, down size by selected the features of highest abundance.

@@ -285,7 +285,68 @@ def _abundance(peak):
         return peak['height']
     return peak['representative_intensity']
 
-def get_isotopic_edge_pairs(list_peaks, 
+def _rtime_variance(values):
+    '''Population variance, computed in a fixed order so equal inputs give identical floats.'''
+    n = len(values)
+    mean = sum(values) / n
+    return sum((x - mean) ** 2 for x in values) / n
+
+def select_features_by_rtime_variation(groups, rtimes):
+    '''Choose one feature per group (e.g. per mass track) so that the selected features
+    have the smallest variance in retention time.
+
+    This gives the same result as enumerating every combination (one feature per group)
+    and keeping the one of smallest rtime variance, without the exponential cost:
+    for a reference time mu, the best pick in each group is the feature closest to mu,
+    and that pick only changes where mu crosses a midpoint between two rtimes of the
+    same group. The combination of minimal variance is therefore the closest-to-mu
+    selection for some mu between consecutive midpoints, so checking one mu per
+    interval is exact.
+
+    Ties are broken deterministically: within a group, among features of equal rtime,
+    the smallest ID; among selections of equal variance, the smallest tuple of IDs
+    (in group order).
+
+    Parameters
+    ----------
+    groups : list of lists of feature IDs; one feature is chosen from each list.
+    rtimes : dict {feature ID: retention time}.
+
+    Returns
+    -------
+    selected : list of chosen feature IDs, one per group, in group order.
+    '''
+    if all(len(g) == 1 for g in groups):
+        return [g[0] for g in groups]
+
+    # candidates per group by rtime, ID; drop later features of an identical rtime
+    candidates = []
+    for g in groups:
+        seen, unique = set(), []
+        for rt, n in sorted((rtimes[n], n) for n in g):
+            if rt not in seen:
+                seen.add(rt)
+                unique.append((rt, n))
+        candidates.append(unique)
+
+    breakpoints = sorted({(a[0] + b[0]) / 2
+                          for c in candidates for a, b in zip(c, c[1:])})
+    if breakpoints:
+        mus = ([breakpoints[0] - 1.0]
+               + [(a + b) / 2 for a, b in zip(breakpoints, breakpoints[1:])]
+               + [breakpoints[-1] + 1.0])
+    else:
+        mus = [0.0]
+
+    best = None
+    for mu in mus:
+        selection = tuple(min(c, key=lambda x: (abs(x[0] - mu), x[1]))[1] for c in candidates)
+        key = (_rtime_variance([rtimes[n] for n in selection]), selection)
+        if best is None or key < best:
+            best = key
+    return list(best[1])
+
+def get_isotopic_edge_pairs(list_peaks,
                     mztree, 
                     search_patterns = [(1.003355, '13C/12C', (0, 0.8))],
                     mz_tolerance_ppm=5, 
