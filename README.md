@@ -23,6 +23,10 @@ Install as a package (some systems may require pip3):
 
     pip install khipu-metabolomics
 
+For isotope tracing data, natural abundance correction (`khipu.analysis`) also needs isocor:
+
+    pip install "khipu-metabolomics[tracing]"
+
 Run as a command line tool after installation:
 
     khipu -i testdata/ecoli_pos.tsv -o this_test
@@ -40,7 +44,7 @@ Run the demo script:
 
 Run the test suite (from the repository root, offline):
 
-    pip install -e ".[test]"
+    pip install -e ".[test,tracing]"
     pytest
 
 The regression tests compare results on `testdata/` against snapshots in `tests/snapshots/`.

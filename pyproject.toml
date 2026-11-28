@@ -29,7 +29,6 @@ classifiers = [
 ]
 dependencies = [
     "intervaltree",
-    "isocor",
     "mass2chem",
     "matplotlib",
     "networkx",
@@ -40,6 +39,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# isotope tracing workflow: natural abundance correction (khipu.analysis)
+tracing = ["isocor"]
 test = ["pytest"]
 docs = ["sphinx", "sphinx-rtd-theme", "myst-parser"]
 

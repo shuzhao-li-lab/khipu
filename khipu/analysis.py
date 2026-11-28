@@ -1,9 +1,13 @@
-# this module contains methods for analyzing khipu data
+# this module contains methods for analyzing khipu data,
+# mostly for isotope tracing experiments (purposely introduced isotopes).
+#
+# Natural abundance correction uses isocor, an optional dependency:
+#     pip install "khipu-metabolomics[tracing]"
+# The other functions here work without it.
 
 import numpy as np
 import json
-import isocor
-import pandas as pd
+# import pandas as pd
 
 from mass2chem.formula import parse_chemformula_dict, dict_to_hill_formula
 from intervaltree import IntervalTree
@@ -103,6 +107,17 @@ def detect_labelling_khipu(khipu,
         "bad_labelling": bad_isotopologues
     }
 
+def _import_isocor():
+    '''Import isocor on first use; it is only needed for natural abundance correction.'''
+    try:
+        import isocor
+    except ImportError as e:
+        raise ImportError(
+            "Natural abundance correction needs isocor, which is optional for khipu. "
+            'Install it with: pip install "khipu-metabolomics[tracing]"'
+        ) from e
+    return isocor
+
 def correct_natural_abundance(khipu_list, 
                               unlabeled_samples, 
                               labeled_samples, 
@@ -177,6 +192,7 @@ def __build_isocor_corrector(formula,
         isocor corrector: an instance of an isocor corrector
     """     
     
+    isocor = _import_isocor()
     return isocor.mscorrectors.MetaboliteCorrectorFactory(
         formula=formula,
         tracer=tracer,

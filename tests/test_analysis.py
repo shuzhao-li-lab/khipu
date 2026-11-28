@@ -1,9 +1,19 @@
 '''
 khipu.analysis functions used by the khipu web server (isotope tracing).
+isocor is optional (extra "tracing"); tests that need it are skipped without it.
 '''
+import importlib.util
 import json
+import os
+import subprocess
+import sys
 
 import pytest
+
+from conftest import REPO
+
+HAS_ISOCOR = importlib.util.find_spec('isocor') is not None
+requires_isocor = pytest.mark.skipif(not HAS_ISOCOR, reason='isocor not installed (extra "tracing")')
 
 from khipu.analysis import (correct_natural_abundance, correct_natural_abundance_khipu,
                             detect_labelling, measure_overlap_with_GEM)
@@ -63,6 +73,7 @@ def test_get_isotope_data_default(isotope_csv):
     assert d == get_isotope_data(isotope_csv)
 
 
+@requires_isocor
 def test_correct_natural_abundance_default_isotope_data(isotope_csv):
     k1 = correct_natural_abundance_khipu(labeled_khipu(), ['u1'], ['l1'], '13C', 0.99,
                                          140000, 200, 'orbitrap', None, True)
@@ -71,6 +82,7 @@ def test_correct_natural_abundance_default_isotope_data(isotope_csv):
     assert k1['isocor_results'] == k2['isocor_results']
 
 
+@requires_isocor
 def test_correct_natural_abundance_khipu(isotope_csv):
     k = correct_natural_abundance_khipu(labeled_khipu(), ['u1'], ['l1'], '13C', 0.99,
                                         140000, 200, 'orbitrap', isotope_csv, True)
@@ -93,3 +105,30 @@ def test_correct_natural_abundance_skips_ambiguous_formula(isotope_csv):
     [out] = correct_natural_abundance([k], ['u1'], ['l1'], '13C', 0.99, 140000, 200,
                                       'orbitrap', isotope_data_path=isotope_csv, unique_only=True)
     assert out['isocor_results'] == {}
+
+
+def test_analysis_module_does_not_load_isocor():
+    code = 'import sys, khipu.analysis; print("isocor" in sys.modules)'
+    r = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True,
+                       env={**os.environ, 'PYTHONPATH': REPO})
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == 'False'
+
+
+def test_correction_without_isocor_explains_install(isotope_csv, monkeypatch):
+    monkeypatch.setitem(sys.modules, 'isocor', None)     # makes `import isocor` fail
+    with pytest.raises(ImportError, match=r'khipu-metabolomics\[tracing\]'):
+        correct_natural_abundance_khipu(labeled_khipu(), ['u1'], ['l1'], '13C', 0.99,
+                                        140000, 200, 'orbitrap', isotope_csv, True)
+
+
+def test_functions_without_isocor(tmp_path, monkeypatch):
+    """detect_labelling and measure_overlap_with_GEM do not need isocor."""
+    monkeypatch.setitem(sys.modules, 'isocor', None)
+    [k] = detect_labelling([labeled_khipu()], ['u1'], ['l1'], 'test')
+    assert 'labeling_scores' in k
+    gem = tmp_path / 'gem.json'
+    gem.write_text(json.dumps({'list_of_compounds': [
+        {'id': 'glc', 'name': 'glucose', 'neutral_mono_mass': 180.06339}]}))
+    assert measure_overlap_with_GEM([labeled_khipu()], str(gem))[0]['in_GEM'] is True
+

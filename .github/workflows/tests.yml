@@ -23,11 +23,29 @@ jobs:
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[test]"
+          pip install -e ".[test,tracing]"
       - name: Test
         env:
           MPLBACKEND: Agg
         run: pytest
+
+  without-tracing:
+    # isocor is optional (extra "tracing"); everything else must work without it
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install without the tracing extra
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[test]"
+          python -c "import importlib.util, sys; sys.exit(importlib.util.find_spec('isocor') is not None)"
+      - name: Test
+        env:
+          MPLBACKEND: Agg
+        run: pytest -rs
 
   build:
     # the wheel must contain only the khipu package and work when installed
