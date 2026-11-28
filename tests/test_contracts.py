@@ -82,15 +82,36 @@ def test_empcpd_format():
 
 
 def test_format_to_epds_annotates_input_peak_dicts():
-    '''Current behavior: exported features are the caller's own peak dicts, annotated in place.'''
+    '''Input peak dicts are annotated in place (isotope, modification, ion_relation) and keep
+    their full values; exported features are trimmed copies (khipu >= 3).'''
     peaks = toy_peaks()
+    peaks[0]['representative_intensity'] = 1234567.89
     khipu_list, _ = _run(peaks)
     E = export_empCpd_khipu_list(khipu_list)[0]
     by_id = {p['id']: p for p in peaks}
-    for p in E['MS1_pseudo_Spectra']:
-        assert p is by_id[p['id']]
     assert by_id['F4']['isotope'] == '13C/12C' and by_id['F4']['modification'] == 'Na/H'
     assert 'isotope' not in by_id['F9']
+    assert by_id['F1']['representative_intensity'] == 1234567.89          # input unchanged
+    for p in E['MS1_pseudo_Spectra']:
+        assert p is not by_id[p['id']]
+        assert {k: v for k, v in p.items() if k != 'representative_intensity'} == \
+            {k: v for k, v in by_id[p['id']].items() if k != 'representative_intensity'}
+        assert isinstance(p['representative_intensity'], int)
+    assert E['MS1_pseudo_Spectra'][0]['representative_intensity'] == 1234568
+
+
+def test_export_trims_mass_and_intensity():
+    import json
+    from khipu.model import trim_intensity, trim_mass
+    khipu_list, _ = _run(toy_peaks())
+    E = json.loads(json.dumps(export_empCpd_khipu_list(khipu_list)))[0]
+    mass = E['neutral_formula_mass']
+    assert mass == round(khipu_list[0].neutral_mass, 6)
+    assert len(repr(mass).split('.')[1]) <= 6
+    assert trim_mass(180.0633881042982) == 180.063388
+    assert trim_intensity(1994749.333) == 1994749 and trim_intensity(2.5) == 2
+    assert trim_intensity(float('nan')) != trim_intensity(float('nan'))   # NaN kept
+    assert trim_intensity(None) is None
 
 
 def test_extended_search_allows_shared_peaks():

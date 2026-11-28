@@ -212,6 +212,7 @@ def khipu_annotate(args):
         json.dump(empCpds, f, ensure_ascii=False, indent=2)
 
     export_khipu_table(outfile.replace(".json", ".tsv"), peak_dict, empCpds, singleton_ion, delta_mz)
+    print(f"Result exported to {outfile} json/tsv.")
 
 def _check_mode_and_adducts(mode, adduct_search_patterns):
     '''Warn about a mismatch that otherwise passes silently: mode='neg' with the default

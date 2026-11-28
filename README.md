@@ -38,6 +38,7 @@ Run as a command line tool after installation:
     khipu -i testdata/ecoli_pos.tsv -o this_test --workflow tracing
 
 This will output pre-annotation to two files of JSON and tab delimited formats, this_test.json and this_test.tsv.
+In the outputs, `neutral_formula_mass` has 6 decimals and feature `representative_intensity` is an integer.
 
 Run from source code:
 

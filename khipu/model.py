@@ -26,6 +26,33 @@ from .utils import (assign_masstrack_ids_in_khipu, connected_subgraphs, make_edg
 
 logger = logging.getLogger(__name__)
 
+EXPORT_MASS_DECIMALS = 6
+
+
+def trim_mass(value, decimals=EXPORT_MASS_DECIMALS):
+    '''Mass for export, rounded to `decimals` (default 6) after the decimal point.'''
+    try:
+        return round(float(value), decimals)
+    except (TypeError, ValueError):
+        return value
+
+
+def trim_intensity(value):
+    '''Intensity for export, rounded to an integer; NaN and non-numbers are kept as they are.'''
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return value
+    return int(round(value)) if value == value and abs(value) != float('inf') else value
+
+
+def _trimmed_feature(feature):
+    '''Copy of a feature for export, with representative_intensity as an integer.'''
+    out = dict(feature)
+    if 'representative_intensity' in out:
+        out['representative_intensity'] = trim_intensity(out['representative_intensity'])
+    return out
+
 class Weavor:
     '''For each experiment, this class sets up a grid of isotopes and adducts,
     and provide function solve to produce matched features and inferred neutral mass.
@@ -776,11 +803,15 @@ class Khipu:
         A small number of features do not map the khipu grid (e.g. their edges violate DAG rules). 
         They are kept in empCpd as "undetermined".
 
-        MS1_pseudo_Spectra lists the features of the khipu (nodes_to_use, annotated in place:
-        they are the input peak dicts), then the features added by the extended search
-        (in feature_map, not in nodes_to_use), e.g. modification 'M+H+,H2O'. Extended-search
-        features can belong to several khipus, so they are exported as copies, each with the
-        annotation of this khipu. Before khipu 3, extended-search features were not exported.
+        MS1_pseudo_Spectra lists the features of the khipu (nodes_to_use), then the features
+        added by the extended search (in feature_map, not in nodes_to_use), e.g. modification
+        'M+H+,H2O'. Extended-search features can belong to several khipus; each khipu exports
+        its own annotation. Before khipu 3, extended-search features were not exported.
+
+        Exported values are trimmed (khipu >= 3): neutral_formula_mass to 6 decimals,
+        representative_intensity to an integer. Exported features are copies; the input peak
+        dicts of the khipu's own features are still annotated in place (isotope, modification,
+        ion_relation), as before, and keep their full values.
         '''
         if not id:
             id = 'root@' + str(round(self.neutral_mass, 4))
@@ -798,7 +829,7 @@ class Khipu:
                 # self.print()
                 ion = self.feature_dict[n]
                 ion['ion_relation'] = 'undetermined'
-            features.append( ion )
+            features.append( _trimmed_feature(ion) )
 
         core = set(self.nodes_to_use)
         for n, (m, a) in self.feature_map.items():
@@ -808,11 +839,11 @@ class Khipu:
             ion['isotope'] = m
             ion['modification'] = a
             ion['ion_relation'] = ','.join([m, a])
-            features.append( ion )
+            features.append( _trimmed_feature(ion) )
 
         return {
             'interim_id': id, 
-            'neutral_formula_mass': self.neutral_mass,
+            'neutral_formula_mass': trim_mass(self.neutral_mass),
             'neutral_formula': None,
             'Database_referred': [],
             'identity': [],

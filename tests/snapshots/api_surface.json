@@ -20,6 +20,7 @@
    "ADDUCT_TO_FORMULA_DELTAS",
    "AdductPattern",
    "DEFAULT_WORKFLOW",
+   "EXPORT_MASS_DECIMALS",
    "IsotopePattern",
    "Khipu",
    "KhipuParameters",
@@ -91,11 +92,14 @@
    "rt_matched_by_tolerance",
    "run_dashboard",
    "search_pattern",
-   "select_features_by_rtime_variation"
+   "select_features_by_rtime_variation",
+   "trim_intensity",
+   "trim_mass"
   ],
   "khipu.epdsConstructor": [
    "ADDUCT_TO_FORMULA_DELTAS",
    "AdductPattern",
+   "EXPORT_MASS_DECIMALS",
    "IsotopePattern",
    "Khipu",
    "KhipuParameters",
@@ -164,11 +168,14 @@
    "rt_compared_by_values",
    "rt_matched_by_tolerance",
    "search_pattern",
-   "select_features_by_rtime_variation"
+   "select_features_by_rtime_variation",
+   "trim_intensity",
+   "trim_mass"
   ],
   "khipu.extended": [
    "ADDUCT_TO_FORMULA_DELTAS",
    "AdductPattern",
+   "EXPORT_MASS_DECIMALS",
    "IsotopePattern",
    "Khipu",
    "KhipuParameters",
@@ -236,7 +243,9 @@
    "rt_compared_by_values",
    "rt_matched_by_tolerance",
    "search_pattern",
-   "select_features_by_rtime_variation"
+   "select_features_by_rtime_variation",
+   "trim_intensity",
+   "trim_mass"
   ],
   "khipu.ion_patterns": [
    "AdductPattern",
@@ -261,6 +270,7 @@
    "ADDUCT_TO_FORMULA_DELTAS",
    "AdductPattern",
    "DEFAULT_WORKFLOW",
+   "EXPORT_MASS_DECIMALS",
    "IsotopePattern",
    "Khipu",
    "KhipuParameters",
@@ -332,11 +342,14 @@
    "rt_matched_by_tolerance",
    "run_dashboard",
    "search_pattern",
-   "select_features_by_rtime_variation"
+   "select_features_by_rtime_variation",
+   "trim_intensity",
+   "trim_mass"
   ],
   "khipu.model": [
    "ADDUCT_TO_FORMULA_DELTAS",
    "AdductPattern",
+   "EXPORT_MASS_DECIMALS",
    "IsotopePattern",
    "Khipu",
    "PROTON",
@@ -390,7 +403,9 @@
    "rt_compared_by_values",
    "rt_matched_by_tolerance",
    "search_pattern",
-   "select_features_by_rtime_variation"
+   "select_features_by_rtime_variation",
+   "trim_intensity",
+   "trim_mass"
   ],
   "khipu.parameters": [
    "DEFAULT_WORKFLOW",
