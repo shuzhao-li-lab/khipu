@@ -51,7 +51,7 @@ They include algorithm demostrations, data analysis examples, use of custom isot
 
 4. This library supports tree and grid visualization in plain text. Once imported to a Jupyter Notebook, one can use enhanced visualization schemes. 
 
-5. The library can also be used by others for extended tools. Our data processing tool, asari, uses khipu for preannotation. Additional documentation, more for developers, is provided under `doc/`.
+5. The library can also be used by others for extended tools. Our data processing tool, asari, uses khipu for preannotation. Additional documentation, more for developers, is in `docs/source/developer.md`.
 
 ## Assignment of ion species in a khipu to grid
 1. Separate isotope edges and adduct edges.

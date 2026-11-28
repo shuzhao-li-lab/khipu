@@ -4,7 +4,6 @@ import numpy as np
 import json
 import isocor
 import pandas as pd
-import requests as req
 
 from mass2chem.formula import parse_chemformula_dict, dict_to_hill_formula
 from intervaltree import IntervalTree

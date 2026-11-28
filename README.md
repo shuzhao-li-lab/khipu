@@ -11,7 +11,7 @@ This applies to regular LC-MS data, but also enables easy analysis of isotope tr
 The detectable khipu model explained the metabolomics “dark matter” (Chi, et al (2026). Metabolomics, 22(3), p.79, https://link.springer.com/article/10.1007/s11306-026-02456-y). The paper included lists of in-source fragments, now available in this package.
 
 
-![khipugram](doc/khipugram.png)
+![khipugram](docs/_static/khipugram.png)
 
 ## Implementation overview
 Khipu is developed as an open source Python 3 package, and available to install from the standard PyPi repository via the pip tool. It is freely available on GitHub (https://github.com/shuzhao-li/khipu) under a BSD 3-Clause License. The graph operations are supported by the networkx library, tree visualization aided by the treelib library. Khipu uses our package mass2chem for search functions. The data model of “empirical compound” is described in the metDataModel package. The package is designed in a modular way to encourage reuse.
@@ -40,7 +40,7 @@ Run the demo script:
 
 Run the test suite (from the repository root, offline):
 
-    pip install -e . pytest
+    pip install -e ".[test]"
     pytest
 
 The regression tests compare results on `testdata/` against snapshots in `tests/snapshots/`.
@@ -57,6 +57,7 @@ We have provided multiple demo notebooks under
     notebooks/
 
 They include algorithm demostrations, data analysis examples, use of custom isotope and adduct patterns.
+Development notebooks are under `notebooks/dev/`.
 
 ## Algorithm overview 
 1. Start with an initial list of isotope patterns and adduct patterns (see khipu grid below). Search feature list to get all pairs that match any of the pattern. The initial adduct patterns are trimmed to reduce ambiguity. 
@@ -67,7 +68,7 @@ They include algorithm demostrations, data analysis examples, use of custom isot
 
 4. This library supports tree and grid visualization in plain text. Once imported to a Jupyter Notebook, one can use enhanced visualization schemes. 
 
-5. The library can also be used by others for extended tools. Our data processing tool, asari, uses khipu for preannotation. Additional documentation, more for developers, is provided under `doc/`.
+5. The library can also be used by others for extended tools. Our data processing tool, asari, uses khipu for preannotation. Additional documentation, more for developers, is in `docs/source/developer.md`.
 
 ## Assignment of ion species in a khipu to grid
 1. Separate isotope edges and adduct edges.

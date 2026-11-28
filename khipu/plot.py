@@ -1,8 +1,10 @@
 import numpy as np
-try:
+
+
+def _pyplot():
+    '''Import matplotlib.pyplot on first use, so importing khipu does not load a GUI backend.'''
     import matplotlib.pyplot as plt
-except:
-    print("[khipu.utils] cannot import matplotlib, skipping.")
+    return plt
 
 
 def plot_khipugram(df, savepdf='', relabel={}):
@@ -28,6 +30,7 @@ def plot_khipugram(df, savepdf='', relabel={}):
     if relabel:
         trunk_labels = [relabel.get(x, x) for x in trunk_labels]
 
+    plt = _pyplot()
     fig, ax = plt.subplots()
     for jj in range(_N):
         ax.text(jj, -1, trunk_labels[jj], rotation=60)
@@ -79,6 +82,7 @@ def plot_json_khipu(jkp, figsize=(8,5), savepdf='', relabel={}):
     if relabel:
         trunk_labels = [relabel.get(x, x) for x in trunk_labels]
 
+    plt = _pyplot()
     fig, ax = plt.subplots(figsize=figsize)
     for jj in range(_N):
         ax.text(jj, -1, trunk_labels[jj], rotation=60)
