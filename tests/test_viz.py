@@ -54,6 +54,14 @@ def test_layout_uses_exported_axes(ecoli_empcpds):
         assert len(layout['points']) + len(layout['undetermined']) == len(E['MS1_pseudo_Spectra'])
 
 
+def test_layout_shows_extended_search_features(ecoli_empcpds):
+    from khipu.khipugram import _is_extended
+    extended = [pt for E in ecoli_empcpds for pt in khipugram_layout(E)['points']
+                if _is_extended(pt['modification'])]
+    assert len(extended) > 100                      # exported since khipu 3, shown on the grid
+    assert all(pt['x'] > 0 for pt in extended)      # never the base column
+
+
 def test_layout_infers_order_for_old_json():
     layout = khipugram_layout(_old_style_empcpd())
     assert layout['isotopes'] == ['M0', '13C/12C*2', '13C/12C*10']      # numeric, not by name

@@ -99,9 +99,8 @@ def khipugram_layout(empCpd):
         y (row index), id, mz, rtime, intensity, isotope, modification, ion_relation;
         undetermined: features not on the grid (ion_relation 'undetermined').
 
-    Extended-search columns without features in the JSON are left out: khipu exports only
-    the features of the core khipu in MS1_pseudo_Spectra, not those found by the
-    extended search, while khipu_grid has columns for them.
+    Extended-search columns without features in the JSON are left out: khipu < 3 did not
+    export features found by the extended search, while its grid had columns for them.
     '''
     features = [p for p in empCpd.get('MS1_pseudo_Spectra', [])
                 if 'isotope' in p and 'modification' in p]

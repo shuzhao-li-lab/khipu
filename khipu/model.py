@@ -775,6 +775,12 @@ class Khipu:
         '''Format khipu to empirical compound, with added ion notions.
         A small number of features do not map the khipu grid (e.g. their edges violate DAG rules). 
         They are kept in empCpd as "undetermined".
+
+        MS1_pseudo_Spectra lists the features of the khipu (nodes_to_use, annotated in place:
+        they are the input peak dicts), then the features added by the extended search
+        (in feature_map, not in nodes_to_use), e.g. modification 'M+H+,H2O'. Extended-search
+        features can belong to several khipus, so they are exported as copies, each with the
+        annotation of this khipu. Before khipu 3, extended-search features were not exported.
         '''
         if not id:
             id = 'root@' + str(round(self.neutral_mass, 4))
@@ -792,6 +798,16 @@ class Khipu:
                 # self.print()
                 ion = self.feature_dict[n]
                 ion['ion_relation'] = 'undetermined'
+            features.append( ion )
+
+        core = set(self.nodes_to_use)
+        for n, (m, a) in self.feature_map.items():
+            if n in core:
+                continue
+            ion = dict(self.feature_dict[n])        # copy: may be shared with other khipus
+            ion['isotope'] = m
+            ion['modification'] = a
+            ion['ion_relation'] = ','.join([m, a])
             features.append( ion )
 
         return {

@@ -110,6 +110,30 @@ def test_extended_search_allows_shared_peaks():
     assert added == [['S1'], ['S1']]
 
 
+def test_extended_search_features_are_exported():
+    '''khipu >= 3: features added by the extended search are in MS1_pseudo_Spectra, as copies
+    with the annotation of each khipu (one feature can be in several khipus).'''
+    from khipu.utils import build_centurion_tree
+    shared = _peak('S1', 300.0, rtime=100.0)
+    exported = []
+    for fid, mz in [('A1', 300.0 - 18.0106 - 0.0001), ('B1', 300.0 - 18.0106 + 0.0001)]:
+        p = _peak(fid, mz)
+        KP = Khipu(None)
+        KP.feature_dict, KP.nodes_to_use = {fid: p}, [fid]
+        KP.feature_map = {fid: ('M0', 'M+H+')}
+        KP.khipu_grid = pd.DataFrame({'M+H+': [fid]}, index=['M0'], dtype=str)
+        KP.neutral_mass, KP.charge = mz - PROTON, 1
+        KP.extended_search(build_centurion_tree([shared]), [(18.0106, 'H2O')])
+        exported.append(KP.format_to_epds(id='kp_' + fid))
+    for E, core in zip(exported, ['A1', 'B1']):
+        assert [p['id'] for p in E['MS1_pseudo_Spectra']] == [core, 'S1']
+        s1 = E['MS1_pseudo_Spectra'][1]
+        assert (s1['isotope'], s1['modification'], s1['ion_relation']) == ('M0', 'M+H+,H2O', 'M0,M+H+,H2O')
+        assert E['khipugram']['adducts'] == ['M+H+', 'M+H+,H2O']
+    assert exported[0]['MS1_pseudo_Spectra'][1] is not exported[1]['MS1_pseudo_Spectra'][1]
+    assert 'isotope' not in shared          # the input peak is not annotated in place
+
+
 @pytest.mark.parametrize('ratio,check,grouped', [
     (0.1, True, True),      # within (0, 0.5) for 13C/12C
     (2.0, True, False),     # out of range, rejected

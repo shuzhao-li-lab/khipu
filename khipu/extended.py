@@ -395,6 +395,8 @@ def export_empCpd_khipu_list(khipu_list):
     Wrapper of khipu.format_to_epds().
     A small number of features are "undetermined", as they came due to initial edges but violate DAG rules. 
     They are sent off for a new khipu.
+    Features found by the extended search are included (khipu >= 3); one such feature can be
+    in several empirical compounds.
     '''
     J = []
     for KP in khipu_list:

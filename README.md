@@ -76,8 +76,9 @@ for its ID, m/z, retention time and intensity; zoom and pan. `--port` sets the p
 
 The JSON records the grid of each khipu (`khipugram`: isotope rows and adduct columns),
 used to draw khipugrams; for JSON from khipu 2 the grid is inferred from the features.
-Features found by the extended search are not exported in the JSON, so their columns are
-not shown.
+Features found by the extended search (e.g. `M+H+,H2O`) are exported with their khipu
+(khipu >= 3); one such feature can belong to several khipus. JSON from khipu 2 lacks them,
+so empty extended-search columns are not shown.
 
 ## Two workflows: regular and tracing
 
