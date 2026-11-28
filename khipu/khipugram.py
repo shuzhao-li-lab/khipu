@@ -9,7 +9,7 @@ isotopologues are rows (M0 at the top), and each feature is a circle sized by in
 import json
 import math
 
-from .ion_patterns import count_13C
+from .ion_patterns import count_13C, is_extended_modification
 from .utils import relabel_dict
 
 BASE_IONS = ('M+H+', 'M-H-')
@@ -45,9 +45,7 @@ def feature_intensity(feature):
 
 # ---- grid layout ----------------------------------------------------------------------
 
-def _is_extended(adduct):
-    '''Column added by the extended search, e.g. 'M+H+,H2O' or 'Na/H,-CO2' (khipu_grid).'''
-    return any('charged' not in part for part in adduct.split(',')[1:])
+_is_extended = is_extended_modification        # column added by the extended search
 
 
 def _is_base(adduct):

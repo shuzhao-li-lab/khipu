@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.0.1 (2026-11-28)
+
+Fixes in natural abundance correction (`khipu.analysis.correct_natural_abundance_khipu`):
+
+- Features found by the extended search (e.g. `M+H+,H2O`, exported since 3.0.0) are skipped.
+  They raised `KeyError` in 3.0.0.
+- The charge of a khipu is used (from `khipugram`, or from modifications such as
+  `M+H+, 2x charged`). Before, the charge was always 1.
+- Only isotopologues of the tracer are corrected. Before, other isotopes (e.g. 37Cl/35Cl)
+  were counted as the tracer's M1.
+
+New: `khipu.ion_patterns.is_extended_modification()`, to tell features found by the extended
+search (which can belong to several empirical compounds) from the core features of a khipu
+(which belong to one).
+
 ## 3.0.0 (2026-11-28)
 
 khipu 3 separates two workflows, regular data and isotope tracing; adds an interactive
