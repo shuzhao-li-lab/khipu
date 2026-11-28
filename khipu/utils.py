@@ -3,16 +3,20 @@ Utility functions and m/z patterns.
 Adduct rules can be still better learned in the future.
 '''
 import json
-import numpy as np
-import networkx as nx
-import pandas as pd
-from mass2chem.search import build_centurion_tree, find_all_matches_centurion_indexed_list
-from mass2chem.formula import parse_chemformula_dict_comprehensive
-
 import logging
-# logging.basicConfig(filename='khipu.log', level=logging.INFO)   #  encoding='utf-8',
 
-from .ion_patterns import *
+import networkx as nx
+import numpy as np
+import pandas as pd
+from mass2chem.formula import parse_chemformula_dict_comprehensive
+from mass2chem.search import build_centurion_tree, find_all_matches_centurion_indexed_list
+
+# Backward compatibility: khipu <= 2 exposed all ion patterns from this module,
+# e.g. `from khipu.utils import adduct_search_patterns`. Keep re-exporting them.
+from .ion_patterns import *  # noqa: F401,F403
+from .ion_patterns import PROTON, adduct_search_patterns, adduct_search_patterns_neg
+
+logger = logging.getLogger(__name__)
 
 
 ADDUCT_TO_FORMULA_DELTAS = {}
@@ -66,6 +70,9 @@ def compute_multichaged_patterns(pattern=[(21.9820, 'Na/H'), (41.026549, 'ACN')]
         x[1] = x[1] + note
     return new
 
+# correctly spelled alias; the original name is kept for compatibility
+compute_multicharged_patterns = compute_multichaged_patterns
+
 def make_expected_adduct_index(mode='pos', 
                                pattern=[(21.9820, 'Na/H'), (41.026549, 'ACN')],
                                charge=1,
@@ -103,7 +110,7 @@ def khipu_list_to_ftable(khipu_list, field="MS1_pseudo_Spectra"):
 
 def read_features_from_text(text_table, 
                         id_col=0, mz_col=1, rtime_col=2, 
-                        intensity_cols=(3, 6), delimiter="\t"):
+                        intensity_cols=(3, 6), delimiter="\t", verbose=True):
     '''
     Read a text feature table into a list of features.
     
@@ -120,6 +127,10 @@ def read_features_from_text(text_table,
         column for retention time.
     intensity_cols: 
         range of columns for intensity values. E.g. (3,5) includes only col 3 and 4.
+    delimiter:
+        column delimiter, default tab.
+    verbose:
+        print the table header and number of features read.
     
     Return
     ------
@@ -134,8 +145,9 @@ def read_features_from_text(text_table,
     header = featureLines[0].split(delimiter)
     num_features = len(featureLines)-1
     # sanity check
-    print("table header looks like: \n  ", header[:intensity_cols[1]])
-    print("Read %d feature lines" %num_features)
+    if verbose:
+        print("table header looks like: \n  ", header[:intensity_cols[1]])
+        print("Read %d feature lines" %num_features)
     L = []
     for ii in range(1, num_features+1):
         if featureLines[ii].strip():
@@ -266,6 +278,13 @@ def assign_masstrack_ids_in_khipu(feature_dict, mz_tolerance_ppm=5):
     return feature_dict
 
 
+def _abundance(peak):
+    '''Intensity used for isotope ratio checks: 'height' (asari), else 'representative_intensity'
+    (as set by read_features_from_text).'''
+    if 'height' in peak:
+        return peak['height']
+    return peak['representative_intensity']
+
 def get_isotopic_edge_pairs(list_peaks, 
                     mztree, 
                     search_patterns = [(1.003355, '13C/12C', (0, 0.8))],
@@ -311,7 +330,8 @@ def get_isotopic_edge_pairs(list_peaks,
                 if abs(P1['rtime']-P2['rtime']) <= isotope_rt_tolerance:
                     if check_isotope_ratio and len(_pair) > 2:  # checking abundance ratio
                         (abundance_ratio_min, abundance_ratio_max) = _pair[2]
-                        if abundance_ratio_min*P1['height'] < P2['height'] < abundance_ratio_max*P1['height']:
+                        h1, h2 = _abundance(P1), _abundance(P2)
+                        if abundance_ratio_min*h1 < h2 < abundance_ratio_max*h1:
                             matched.append( (P1['id'], P2['id'], relation) )
                     else:
                         matched.append( (P1['id'], P2['id'], relation) )
@@ -480,7 +500,7 @@ def realign_isotopes(sorted_mz_peak_ids, isotope_search_patterns, mz_tolerance=0
         match = get_isotope_pattern_name(p[0] - M0[0], isotope_search_patterns, mz_tolerance)
         if match == 'Unknown':
             # _d["? " + p[1]] = p[1]
-            logging.info("Unknown isotope match ~ " + str(p))
+            logger.info("Unknown isotope match ~ " + str(p))
         else:
             _d[match] = p[1]
 
@@ -522,7 +542,7 @@ def get_isotope_pattern_name(mz, isotope_search_patterns, mz_tolerance=0.01):
     '''
     L = sorted([(abs(mz-x[0]), x[1]) for x in isotope_search_patterns])
     if L[0][0] > mz_tolerance:
-        logging.info("Warning no match in isotope_pattern: " + str(mz))
+        logger.info("Warning no match in isotope_pattern: " + str(mz))
         return 'Unknown'
     else:
         return L[0][1]

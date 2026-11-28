@@ -1,8 +1,26 @@
 '''
-To-do: add extended_adducts to function arguments.
+Wrapper functions for khipu workflows (feature list -> khipus -> empCpds),
+and diagnostic extensions to the Khipu class.
 '''
+import json
+import logging
 
-from .model import *
+import networkx as nx
+import numpy as np
+import pandas as pd
+import treelib
+
+# Backward compatibility: khipu <= 2 exposed everything in khipu.model (and thus
+# khipu.utils and khipu.ion_patterns) from this module, and notebooks rely on
+# `from khipu.extended import *`. Keep re-exporting.
+from .model import *  # noqa: F401,F403
+from .ion_patterns import (PROTON, adduct_search_patterns, adduct_search_patterns_neg,
+                           extended_adducts, isotope_search_patterns)
+from .model import Khipu, Weavor
+from .utils import (build_centurion_tree, compute_multichaged_patterns, connected_subgraphs,
+                    make_peak_dict, make_peak_tag, peaks_to_networks, read_features_from_text)
+
+logger = logging.getLogger(__name__)
 
 class khipu_diagnosis(Khipu):
     '''Added diagnostic and exploratory functions to khipu class.
@@ -134,16 +152,19 @@ class khipu_diagnosis(Khipu):
 
 # -----------------------------------------------------------------------------
 
-def local_read_file(infile, start_col=3, end_col=6):
+def local_read_file(infile, start_col=3, end_col=6, verbose=True):
     '''The input feature table must be a tab delimited file, with the first four columns as:
     ID, m/z, retention_time, intensity.
     Example data at '../testdata/full_Feature_table.tsv'.
     Returns peaklist
     '''
-    print("Working on file ", infile)
-    peaklist = read_features_from_text(open(infile).read(),
-                    id_col=0, mz_col=1, rtime_col=2, intensity_cols=(start_col, end_col), delimiter="\t"
-    )
+    if verbose:
+        print("Working on file ", infile)
+    with open(infile) as f:
+        peaklist = read_features_from_text(f.read(),
+                    id_col=0, mz_col=1, rtime_col=2, intensity_cols=(start_col, end_col), delimiter="\t",
+                    verbose=verbose,
+        )
     return peaklist
 
 def khipu_annotate(args):
@@ -199,16 +220,19 @@ def peaklist_to_khipu_list(peaklist,
                     mode='pos',
                     charges=[1, 2, 3],
                     has_parent_masstrack=False,
+                    verbose=True,
                     ):
     '''A wrapper function easier for local data analysis.
     peaklist : list of input peaks/features in JSON notion as defined in Khipu or MetDataModel.
     charges : multiple-charged ions considered.
+    verbose : print the search grid and progress for each charge.
     return khipu_list, all_assigned_peaks
     '''
-    print("\n")
-    print("Multiple charges considered: " + str(charges))
-    print("\n")
-    khipu_list, assigned_peaks = [], []
+    if verbose:
+        print("\n")
+        print("Multiple charges considered: " + str(charges))
+        print("\n")
+    khipu_list, assigned_peaks = [], set()
 
     for ch in charges:
         iso_patterns = compute_multichaged_patterns(isotope_search_patterns, ch)
@@ -228,15 +252,17 @@ def peaklist_to_khipu_list(peaklist,
                     charge=ch,
                     parent_masstrack = has_parent_masstrack,
                     )
-        print("Khipu search grid: ")
-        print(WV.mzgrid)
+        if verbose:
+            print("Khipu search grid: ")
+            print(WV.mzgrid)
         kps = graphs_to_khipu_list(
             subnetworks, WV, mz_tolerance_ppm=mz_tolerance_ppm, id_start=len(khipu_list),
             )
-        print(f"Constructed {len(kps)} khipus in this round.")
-        print("\n")
+        if verbose:
+            print(f"Constructed {len(kps)} khipus in this round.")
+            print("\n")
         for KP in kps:
-            assigned_peaks += KP.nodes_to_use
+            assigned_peaks.update(KP.nodes_to_use)
         khipu_list += kps
     
     dict_extended_adducts = {}
@@ -292,9 +318,9 @@ def extend_khipu_list(khipu_list,
     Returns updated khipu_list and list_assigned_peaks.
     New in version 0.7: multiple charges are accommodated via dict_extended_adducts.
     '''
-    list_assigned_peaks = []
+    list_assigned_peaks = set()
     for KP in khipu_list:
-        list_assigned_peaks += KP.nodes_to_use
+        list_assigned_peaks.update(KP.nodes_to_use)
     # unassigned_peaks = [v for x,v in peak_dict.items() if x not in list_assigned_peaks]
     unassigned_peaks = [p for p in peaklist if p['id'] not in list_assigned_peaks]
     mztree = build_centurion_tree(unassigned_peaks)
@@ -305,9 +331,9 @@ def extend_khipu_list(khipu_list,
                             mz_tolerance_ppm, 
                             rt_tolerance
                             )
-        list_assigned_peaks += added_peaks
+        list_assigned_peaks.update(added_peaks)
 
-    return khipu_list, set(list_assigned_peaks)
+    return khipu_list, list_assigned_peaks
 
 def export_json_khipu_list(khipu_list):
     J = []
@@ -332,10 +358,10 @@ def export_khipu_table(outfile, peak_dict, json_khipu_list, singleton_ion='M+H+'
     '''
     header = ['id', 'mz', 'rtime', 'interim_id', 'neutral_formula_mass', 'isotope', 'modification', 'ion_relation']
     s = '\t'.join(header).replace('interim_id', 'empCpd') + '\n'
-    in_khipu_list = []
+    in_khipu_list = set()
     for J in json_khipu_list:
         for F in J["MS1_pseudo_Spectra"]:
-            in_khipu_list.append(F['id'])
+            in_khipu_list.add(F['id'])
             s += '\t'.join([
                 F['id'], str(F['mz']), str(F['rtime']), J['interim_id'], str(J['neutral_formula_mass']), 
                 F.get('isotope', ''), F.get('modification', ''), F['ion_relation']

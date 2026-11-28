@@ -120,26 +120,28 @@ Users can specify the start column and end column of intensity data.
 
     >>> khipu -h
 
-    usage: main.py [-h] [-v] [-m MODE] [--ppm PPM] [--rtol RTOL] [-i INPUT]
-                [-s START] [-e END] [-o OUTPUT]
+    usage: khipu [-h] [-v] [-m MODE] [--ppm PPM] [--rtol RTOL] [-i INPUT]
+                   [-s START] [-e END] [-o OUTPUT] [-r] [--ratio [RATIO]]
+                   [--log LOG]
 
     khipu, annotating metabolomics features to empCpds
 
-    optional arguments:
-    -h, --help            show this help message and exit
-    -v, --version         print version and exit
-    -m MODE, --mode MODE  mode of ionization, pos or neg
-    --ppm PPM             mass precision in ppm (part per million), same as
-                            mz_tolerance_ppm
-    --rtol RTOL           tolerance of retention time match, arbitrary unit
-                            dependent on preprocessing tool
-    -i INPUT, --input INPUT
-                            input file as feature table
-    -s START, --start START
-                            start column for intensity in input table
-    -e END, --end END     end column for intensity in input table
-    -o OUTPUT, --output OUTPUT
-                            prefix of output files
+    options:
+      -h, --help           show this help message and exit
+      -v, --version        print version and exit
+      -m, --mode MODE      mode of ionization, pos or neg
+      --ppm PPM            mass precision in ppm (part per million), same as
+                           mz_tolerance_ppm
+      --rtol RTOL          tolerance of retention time match, arbitrary unit
+                           dependent on preprocessing tool
+      -i, --input INPUT    input file as feature table
+      -s, --start START    start column for intensity in input table
+      -e, --end END        end column for intensity in input table
+      -o, --output OUTPUT  prefix of output files
+      -r, --regular        toggle on if there is no isotopic labeled sample
+      --ratio [RATIO]      enforce isotopic abundance ratios; `--ratio` or
+                           `--ratio true`
+      --log LOG            file for diagnostic messages (default khipu.log)
 
 
 ## What's "khipu"?

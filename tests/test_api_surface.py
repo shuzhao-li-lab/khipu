@@ -7,6 +7,7 @@ Freeze khipu's public API, as used by asari, JMS, the khipu web server and noteb
    (e.g. khipu.extended.Weavor, khipu.utils.adduct_search_patterns).
    New names are fine.
 3. Parameter names/order of functions called by downstream code must not change.
+   New parameters may only be appended at the end, with default values.
 
 To record an intentional API change:
     python tests/test_api_surface.py --update
@@ -107,6 +108,12 @@ def param_list(obj):
     return [p.name for p in inspect.signature(obj).parameters.values()]
 
 
+def params_without_default(obj):
+    return [p.name for p in inspect.signature(obj).parameters.values()
+            if p.default is inspect.Parameter.empty
+            and p.kind not in (p.VAR_POSITIONAL, p.VAR_KEYWORD)]
+
+
 def current_surface():
     return {
         'names': {m: public_names(m) for m in MODULES},
@@ -134,8 +141,14 @@ def test_public_names_not_removed(modname):
 
 
 @pytest.mark.parametrize('dotted', SIGNATURES)
-def test_signatures_unchanged(dotted):
-    assert param_list(resolve(dotted)) == _snapshot()['signatures'][dotted]
+def test_signatures_compatible(dotted):
+    expected = _snapshot()['signatures'][dotted]
+    obj = resolve(dotted)
+    current = param_list(obj)
+    assert current[:len(expected)] == expected, f'{dotted}: parameters changed'
+    added = current[len(expected):]
+    assert not set(added) & set(params_without_default(obj)), \
+        f'{dotted}: new parameters need defaults: {added}'
 
 
 def test_version_string():

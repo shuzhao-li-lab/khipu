@@ -6,13 +6,23 @@ Weavor is constructed once and provides the main algorithms and functions;
 Khipu is mainlty the data structures and built as one instance per emprical compound.
 So from one experiment/feature table, one may get 10**3 khipus.
 '''
+import logging
+
+import networkx as nx
 import numpy as np
 import pandas as pd
 import treelib
+from mass2chem.search import find_all_matches_centurion_indexed_list
 from scipy.optimize import curve_fit
+
+# Backward compatibility: khipu <= 2 exposed everything in khipu.utils from this module
+# via a star import (and notebooks use `from khipu.model import *`). Keep re-exporting.
+from .utils import *  # noqa: F401,F403
 from .plot import plot_khipugram
-from .utils import *
-# import logging
+from .utils import (assign_masstrack_ids_in_khipu, connected_subgraphs, make_edge_tag,
+                    make_expected_adduct_index, ordered_subgraph, realign_isotopes)
+
+logger = logging.getLogger(__name__)
 
 class Weavor:
     '''For each experiment, this class sets up a grid of isotopes and adducts,
@@ -349,7 +359,6 @@ class Khipu:
         self.khipu_grid : pd.DataFrame
         self.neutral_mass : inferred neutral mass for the khipu compound
         '''
-        logging.basicConfig(filename='khipu.log', level=logging.INFO)   #  encoding='utf-8',
 
         self._size_limit_ = WeavorInstance._size    # Set max limit of feature number based on grid size
         self.charge = WeavorInstance.charge
@@ -391,7 +400,7 @@ class Khipu:
                     WeavorInstance.build_trunk_only_grid(adduct_edges)
             else:
                 self.valid = False
-                logging.info(
+                logger.info(
                     '\t'.join([str(x) for x in [
                         "Empty network - ", self.nodes_to_use, isotopic_edges, adduct_edges, 
                                         self.input_network.edges(data=True)
@@ -467,7 +476,7 @@ class Khipu:
         ]
         _N = len(use_nodes)
         use_nodes = sorted(use_nodes, reverse=True)[:self._size_limit_]
-        print("Downsized input network with %d features, highest peak at %s " %(_N, use_nodes[0][1]))
+        logger.info("Downsized input network with %d features, highest peak at %s ", _N, use_nodes[0][1])
         new_network = ordered_subgraph(self.input_network, [x[1] for x in use_nodes])
         return new_network
 
@@ -537,7 +546,7 @@ class Khipu:
             _ii += 1
 
         # root_branch = _dict_branch.get(self.root, self.root)
-        tmp, tracker, abstracted_adduct_edges = [], [], []
+        tmp, tracker, abstracted_adduct_edges = [], set(), []
         for e in adduct_edges:
             if self.feature_dict[e[0]]['mz'] > self.feature_dict[e[1]]['mz']:
                 e = (e[1], e[0], e[2])
@@ -549,7 +558,7 @@ class Khipu:
             tt = make_edge_tag(e)
             if tt not in tracker:
                 abstracted_adduct_edges.append(e)
-                tracker.append(tt)
+                tracker.add(tt)
 
         return abstracted_adduct_edges, branch_dict
 
