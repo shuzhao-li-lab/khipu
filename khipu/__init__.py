@@ -4,8 +4,8 @@ __version__ = "3.0.0.dev0"
 # `khipu.analysis`, `khipu.extended` etc. work as before, e.g.
 #     import khipu; khipu.extended.peaklist_to_khipu_list(...)
 _SUBMODULES = {
-    'analysis', 'command_line', 'epdsConstructor', 'extended', 'formula_filter',
-    'ion_patterns', 'isotopes', 'main', 'model', 'parameters', 'plot', 'test', 'utils',
+    'analysis', 'command_line', 'dashboard', 'epdsConstructor', 'extended', 'formula_filter',
+    'ion_patterns', 'isotopes', 'khipugram', 'main', 'model', 'parameters', 'plot', 'test', 'utils',
 }
 
 

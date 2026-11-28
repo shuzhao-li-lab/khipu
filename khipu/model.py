@@ -7,7 +7,6 @@ Khipu is mainlty the data structures and built as one instance per emprical comp
 So from one experiment/feature table, one may get 10**3 khipus.
 '''
 import logging
-import re
 
 import networkx as nx
 import numpy as np
@@ -19,27 +18,13 @@ from scipy.optimize import curve_fit
 # Backward compatibility: khipu <= 2 exposed everything in khipu.utils from this module
 # via a star import (and notebooks use `from khipu.model import *`). Keep re-exporting.
 from .utils import *  # noqa: F401,F403
+from .ion_patterns import count_13C
 from .plot import plot_khipugram
 from .utils import (assign_masstrack_ids_in_khipu, connected_subgraphs, make_edge_tag,
                     make_expected_adduct_index, ordered_subgraph, realign_isotopes,
                     select_features_by_rtime_variation, _abundance, _rtime_variance)
 
 logger = logging.getLogger(__name__)
-
-_C13_NAME = re.compile(r'^13C/12C(?:\*(\d+))?$')
-
-def count_13C(isotope_name):
-    '''Number of 13C atoms of an isotopologue name in the khipu grid, ignoring a charge
-    suffix: 'M0' -> 0, '13C/12C' -> 1, '13C/12C*2, 2x charged' -> 2.
-    None for other names (e.g. '37Cl/35Cl').
-    '''
-    name = isotope_name.split(',')[0].strip()
-    if name == 'M0':
-        return 0
-    m = _C13_NAME.match(name)
-    if m is None:
-        return None
-    return int(m.group(1)) if m.group(1) else 1
 
 class Weavor:
     '''For each experiment, this class sets up a grid of isotopes and adducts,
@@ -817,7 +802,21 @@ class Khipu:
             'identity': [],
             'MS1_pseudo_Spectra': features,
             'MS2_Spectra': [],
+            'khipugram': self.khipugram_axes(),
             }
+
+    def khipugram_axes(self):
+        '''Row and column order of the khipu grid, for visualization from JSON
+        (khipu.khipugram, khipu.dashboard): {'isotopes': [...], 'adducts': [...], 'charge': n}.
+        Isotopes are rows (M0 first), adducts are columns (M+H+ or M-H- first; extended
+        search adds columns such as 'M+H+,H2O').
+        '''
+        grid = self.khipu_grid
+        return {
+            'isotopes': [str(x) for x in grid.index],
+            'adducts': [str(x) for x in grid.columns],
+            'charge': int(getattr(self, 'charge', 1)),
+        }
 
 
     #---------- shorthand names --------------

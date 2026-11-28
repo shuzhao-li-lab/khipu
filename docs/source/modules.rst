@@ -5,10 +5,12 @@ khipu module content
     :maxdepth: 1
 
     khipu_analysis
+    khipu_dashboard
     khipu_epds_constructor
     khipu_extended
     khipu_ion_patterns
     khipu_isotopes
+    khipu_khipugram
     khipu_main
     khipu_model
     khipu_parameters

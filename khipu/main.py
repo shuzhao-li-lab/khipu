@@ -1,5 +1,6 @@
 import argparse
 import logging
+import sys
 
 from khipu import __version__  # This is installed module version, not the one in khipu/__init__.py
 # Backward compatibility: khipu <= 2 exposed everything in khipu.extended from this module.
@@ -40,6 +41,19 @@ def list_workflows():
     print(f"Default workflow: {DEFAULT_WORKFLOW}")
 
 
+def run_dashboard(path, port=0, show=True):
+    '''Launch the khipu dashboard on a results JSON file (`khipu --viz`).'''
+    try:
+        from .dashboard import dashboard
+    except ImportError as e:
+        sys.exit("The khipu dashboard needs optional libraries (%s). "
+                 'Install them with: pip install "khipu-metabolomics[viz]"' % e)
+    try:
+        dashboard(path, port=port, show=show)
+    except (OSError, ValueError) as e:
+        sys.exit(f"Error: {e}")
+
+
 def main():
     '''
     khipu, annotating metabolomics features to empCpds
@@ -75,12 +89,20 @@ def main():
                         help='regular workflow only: enforce the abundance ratio ranges of '
                              'the isotope search patterns; `--ratio` or `--ratio true`. '
                              'Ignored for tracing')
+    parser.add_argument('--viz', metavar='RESULTS_JSON',
+                        help='open a dashboard of khipugrams for khipu results (the .json output); '
+                             'needs pip install "khipu-metabolomics[viz]"')
+    parser.add_argument('--port', type=int, default=0,
+                        help='port for --viz (default: any free port)')
     parser.add_argument('--log', default='khipu.log',
                         help='file for diagnostic messages (default khipu.log)')
 
     args = parser.parse_args()
     if args.list_workflows:
         list_workflows()
+        return
+    if args.viz:
+        run_dashboard(args.viz, port=args.port)
         return
     if args.regular and args.workflow != 'regular':
         parser.error('-r/--regular conflicts with --workflow %s' % args.workflow)

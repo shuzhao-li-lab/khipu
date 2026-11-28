@@ -30,7 +30,6 @@ classifiers = [
 dependencies = [
     "intervaltree",
     "mass2chem",
-    "matplotlib",
     "networkx",
     "numpy",
     "pandas",
@@ -41,6 +40,11 @@ dependencies = [
 [project.optional-dependencies]
 # isotope tracing workflow: natural abundance correction (khipu.analysis)
 tracing = ["isocor"]
+# khipugram plots with matplotlib (khipu.plot)
+plot = ["matplotlib"]
+# dashboard of interactive khipugrams in a web browser (khipu --viz, khipu.dashboard)
+viz = ["panel>=1.0", "bokeh>=3"]
+all = ["khipu-metabolomics[tracing,plot,viz]"]
 test = ["pytest"]
 docs = ["sphinx", "sphinx-rtd-theme", "myst-parser"]
 

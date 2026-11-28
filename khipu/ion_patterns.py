@@ -7,6 +7,7 @@
 # Chi, Y., Mitchell, J.M., Zheng, S., Thapa, M. and Li, S., 2026. Assessing the metabolomics “dark matter” by a detectable khipu model. Metabolomics, 22(3), p.79.
 
 
+import re as _re
 import typing
 
 
@@ -139,3 +140,19 @@ isotope_search_patterns_neg = [IsotopePattern(*x) for x in isotope_search_patter
 adduct_search_patterns = adduct_search_patterns_pos = [AdductPattern(*x) for x in adduct_search_patterns]
 adduct_search_patterns_neg = [AdductPattern(*x) for x in adduct_search_patterns_neg]
 extended_adducts = [AdductPattern(*x) for x in extended_adducts]
+
+
+_C13_NAME = _re.compile(r'^13C/12C(?:\*(\d+))?$')
+
+def count_13C(isotope_name):
+    '''Number of 13C atoms of an isotopologue name in the khipu grid, ignoring a charge
+    suffix: 'M0' -> 0, '13C/12C' -> 1, '13C/12C*2, 2x charged' -> 2.
+    None for other names (e.g. '37Cl/35Cl').
+    '''
+    name = isotope_name.split(',')[0].strip()
+    if name == 'M0':
+        return 0
+    m = _C13_NAME.match(name)
+    if m is None:
+        return None
+    return int(m.group(1)) if m.group(1) else 1

@@ -3,10 +3,10 @@ Smoke tests: the `python -m khipu.test` demo (offline), diagnostics, and plottin
 '''
 import os
 
-import matplotlib
-matplotlib.use('Agg')
-
 import pytest
+
+matplotlib = pytest.importorskip('matplotlib')     # optional: extra "plot"
+matplotlib.use('Agg')
 
 import khipu.test as demo
 from khipu.extended import khipu_diagnosis, peaklist_to_khipu_list, export_empCpd_khipu_list

@@ -89,6 +89,7 @@
    "relabel_dict",
    "rt_compared_by_values",
    "rt_matched_by_tolerance",
+   "run_dashboard",
    "search_pattern",
    "select_features_by_rtime_variation"
   ],
@@ -244,6 +245,7 @@
    "adduct_search_patterns",
    "adduct_search_patterns_neg",
    "adduct_search_patterns_pos",
+   "count_13C",
    "electron",
    "extended_adducts",
    "isotope_search_patterns",
@@ -328,6 +330,7 @@
    "relabel_dict",
    "rt_compared_by_values",
    "rt_matched_by_tolerance",
+   "run_dashboard",
    "search_pattern",
    "select_features_by_rtime_variation"
   ],
@@ -418,6 +421,7 @@
    "compute_multichaged_patterns",
    "compute_multicharged_patterns",
    "connected_subgraphs",
+   "count_13C",
    "electron",
    "export_json_trees",
    "export_tsv_trees",

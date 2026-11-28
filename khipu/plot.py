@@ -1,9 +1,20 @@
+'''
+Khipugrams with matplotlib, an optional dependency: pip install "khipu-metabolomics[plot]".
+For interactive khipugrams in a browser, see khipu.dashboard (`khipu --viz results.json`).
+'''
 import numpy as np
 
 
 def _pyplot():
-    '''Import matplotlib.pyplot on first use, so importing khipu does not load a GUI backend.'''
-    import matplotlib.pyplot as plt
+    '''Import matplotlib.pyplot on first use, so importing khipu does not load a GUI backend.
+    matplotlib is optional; ImportError with an install hint if it is missing.'''
+    try:
+        import matplotlib.pyplot as plt
+    except ImportError as e:
+        raise ImportError(
+            "khipugram plots need matplotlib, which is optional for khipu. "
+            'Install it with: pip install "khipu-metabolomics[plot]"'
+        ) from e
     return plt
 
 
@@ -52,33 +63,25 @@ def plot_khipugram(df, savepdf='', relabel={}):
 
 
 def plot_json_khipu(jkp, figsize=(8,5), savepdf='', relabel={}):
-    '''Plot the khipu from JSON dict as diagram.
+    '''Plot the khipu from JSON dict (an empCpd from khipu results) as diagram.
+    The grid order comes from jkp['khipugram'] (khipu >= 3), else it is inferred from
+    the features (see khipugram.khipugram_layout).
     '''
-    # first remap grid from JSON
-    isoList = sorted(set([peak['isotope'] for peak in jkp['MS1_pseudo_Spectra']]))
-    isoList = ['M0'] + isoList[:-1]    # move M0 to first position
-                                       # needs work; still M10 may come  before M2
-    
-    adductList = sorted(set([peak['modification'] for peak in jkp['MS1_pseudo_Spectra']]))
-    # K could be before M...
-    itensDict = {}
-    for peak in jkp['MS1_pseudo_Spectra']:
-        itensDict[peak['ion_relation']] = peak['representative_intensity']
-    
+    from .khipugram import khipugram_layout
+    layout = khipugram_layout(jkp)
+    isoList, adductList = layout['isotopes'], layout['adducts']
     _M, _N = len(isoList), len(adductList)
+    itens = {(pt['y'], pt['x']): pt['intensity'] for pt in layout['points']}
     zdata = []
     for ii in range(_M):
         for jj in range(_N):
-            ion_relation = ','.join([isoList[ii], adductList[jj]])    # assuming ion_relation format
-            zdata.append((jj, ii, itensDict.get(ion_relation, 1)))
+            zdata.append((jj, ii, itens.get((ii, jj), 1)))
 
     X = [d[0] for d in zdata]
     Y = [d[1] for d in zdata]
     S = [(np.log10(d[2]+1))**2 for d in zdata]
 
-    trunk_labels = adductList       # K could be before M...
-    # _base = adductList[0]
-    # trunk_labels = [_base] + [_base+","+x for x in trunk_labels[1:]]
+    trunk_labels = layout['labels']
     if relabel:
         trunk_labels = [relabel.get(x, x) for x in trunk_labels]
 
@@ -96,11 +99,8 @@ def plot_json_khipu(jkp, figsize=(8,5), savepdf='', relabel={}):
     ax.margins(0.2)
     ax.set_axis_off()
     ax.invert_yaxis()
-    # ax.set_ylabel(jkp['interim_id'])
     fig.tight_layout()
     if savepdf:
         plt.savefig(savepdf)
     else:
         plt.show()
-    
-

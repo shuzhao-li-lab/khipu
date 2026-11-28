@@ -71,7 +71,10 @@ def test_empcpd_format():
     khipu_list, _ = _run(toy_peaks())
     [E] = export_empCpd_khipu_list(khipu_list)
     assert set(E) == {'interim_id', 'neutral_formula_mass', 'neutral_formula',
-                      'Database_referred', 'identity', 'MS1_pseudo_Spectra', 'MS2_Spectra'}
+                      'Database_referred', 'identity', 'MS1_pseudo_Spectra', 'MS2_Spectra',
+                      'khipugram'}
+    assert E['khipugram']['isotopes'][0] == 'M0' and E['khipugram']['adducts'][0] == 'M+H+'
+    assert E['khipugram']['charge'] == 1
     assert E['interim_id'] == khipu_list[0].id
     relations = {p['id']: p['ion_relation'] for p in E['MS1_pseudo_Spectra']}
     assert relations == {'F1': 'M0,M+H+', 'F2': '13C/12C,M+H+',

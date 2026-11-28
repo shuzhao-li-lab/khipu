@@ -23,9 +23,15 @@ Install as a package (some systems may require pip3):
 
     pip install khipu-metabolomics
 
-For isotope tracing data, natural abundance correction (`khipu.analysis`) also needs isocor:
+Optional extras, installed only when needed:
 
-    pip install "khipu-metabolomics[tracing]"
+    pip install "khipu-metabolomics[tracing]"   # natural abundance correction (khipu.analysis, isocor)
+    pip install "khipu-metabolomics[plot]"      # khipugram plots with matplotlib (khipu.plot)
+    pip install "khipu-metabolomics[viz]"       # dashboard of khipugrams in a web browser (khipu --viz)
+    pip install "khipu-metabolomics[all]"       # all of the above
+
+The core package (pre-annotation, the CLI and the JSON/TSV outputs) needs none of them,
+e.g. when khipu is deployed in a web app.
 
 Run as a command line tool after installation:
 
@@ -44,7 +50,7 @@ Run the demo script:
 
 Run the test suite (from the repository root, offline):
 
-    pip install -e ".[test,tracing]"
+    pip install -e ".[test,all]"
     pytest
 
 The regression tests compare results on `testdata/` against snapshots in `tests/snapshots/`.
@@ -54,6 +60,24 @@ If a change is meant to alter results, regenerate the snapshots and review the c
     python tests/test_api_surface.py --update      # only for intentional API changes
 
 Best used as a library for software development or in a Jupyter Notebook for data analysis. 
+
+## Dashboard of khipugrams
+
+After a khipu run, browse the khipugrams of all khipus in a web browser:
+
+    pip install "khipu-metabolomics[viz]"
+    khipu --viz this_test.json
+
+The input is the JSON output of khipu (also the empCpd JSON written by asari).
+The dashboard steps through all khipus (play, step, or go to a number), and searches khipus
+by neutral mass, by formula (annotated formula, or neutral mass within ppm of the formula's
+mass) or by the m/z of a member feature. The khipugram is interactive: hover over a feature
+for its ID, m/z, retention time and intensity; zoom and pan. `--port` sets the port.
+
+The JSON records the grid of each khipu (`khipugram`: isotope rows and adduct columns),
+used to draw khipugrams; for JSON from khipu 2 the grid is inferred from the features.
+Features found by the extended search are not exported in the JSON, so their columns are
+not shown.
 
 ## Two workflows: regular and tracing
 
@@ -181,7 +205,8 @@ Users can specify the start column and end column of intensity data.
 
     usage: khipu [-h] [-v] [-m {pos,neg}] [--ppm PPM] [--rtol RTOL] [-i INPUT]
                    [-s START] [-e END] [-o OUTPUT] [--workflow WORKFLOW]
-                   [--list_workflows] [-r] [--ratio [RATIO]] [--log LOG]
+                   [--list_workflows] [-r] [--ratio [RATIO]] [--viz RESULTS_JSON]
+                   [--port PORT] [--log LOG]
 
     khipu, annotating metabolomics features to empCpds
 
@@ -206,6 +231,10 @@ Users can specify the start column and end column of intensity data.
       --ratio [RATIO]       regular workflow only: enforce the abundance ratio
                             ranges of the isotope search patterns; `--ratio` or
                             `--ratio true`. Ignored for tracing
+      --viz RESULTS_JSON    open a dashboard of khipugrams for khipu results (the
+                            .json output); needs pip install "khipu-
+                            metabolomics[viz]"
+      --port PORT           port for --viz (default: any free port)
       --log LOG             file for diagnostic messages (default khipu.log)
 
 

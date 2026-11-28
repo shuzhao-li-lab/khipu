@@ -23,25 +23,26 @@ jobs:
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[test,tracing]"
+          pip install -e ".[test,all]"
       - name: Test
         env:
           MPLBACKEND: Agg
         run: pytest
 
-  without-tracing:
-    # isocor is optional (extra "tracing"); everything else must work without it
+  minimal:
+    # optional extras (tracing: isocor, plot: matplotlib, viz: panel/bokeh) are not installed;
+    # everything else must work without them
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - name: Install without the tracing extra
+      - name: Install without optional extras
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[test]"
-          python -c "import importlib.util, sys; sys.exit(importlib.util.find_spec('isocor') is not None)"
+          python -c "import importlib.util as u, sys; sys.exit(any(u.find_spec(m) for m in ('isocor', 'matplotlib', 'panel', 'bokeh')))"
       - name: Test
         env:
           MPLBACKEND: Agg
